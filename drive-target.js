@@ -27,33 +27,35 @@ function stripLeadingDate(name) {
   return cleanSegment(String(name || '').replace(/^\s*\d{1,2}\s*[./\-_]\s*\d{1,2}(\s*[./\-_]\s*\d{2,4})?[\s\-_]+/, ''));
 }
 
+const driveFs = (rootId) => `drive,root_folder_id=${rootId}:`;
+
 /**
- * @param {(args:string[]) => Promise<string>} run  chạy rclone, trả về stdout
+ * @param {import('./rclone-rc').RcloneRC} rc
  * @param {string} rootId
  * @param {string[]} segments
  */
-async function resolveTarget(run, rootId, segments) {
+async function resolveTarget(rc, rootId, segments) {
   const segs = segments.map(cleanSegment);
   if (!segs.length || segs.some((s) => !s)) throw new Error('Tên thư mục không hợp lệ');
-  const base = ['--drive-root-folder-id', rootId];
+  const fsName = driveFs(rootId);
   const parent = segs.slice(0, -1).map(toRclone).join('/');
   const last = segs[segs.length - 1];
 
   const find = async () => {
     let out;
     try {
-      out = await run(['lsjson', `drive:${parent}`, ...base, '--dirs-only', '--no-modtime', '--no-mimetype']);
+      out = await rc.call('operations/list', { fs: fsName, remote: parent, opt: { dirsOnly: true, noModTime: true, noMimeType: true } });
     } catch {
       return null; // thư mục cha chưa tồn tại
     }
-    const item = JSON.parse(out || '[]').find((i) => sameName(i.Name, last));
+    const item = (out.list || []).find((i) => sameName(i.Name, last));
     return item ? item.ID || null : null;
   };
 
   let folderId = await find();
   let created = false;
   if (!folderId) {
-    await run(['mkdir', `drive:${segs.map(toRclone).join('/')}`, ...base]);
+    await rc.call('operations/mkdir', { fs: fsName, remote: segs.map(toRclone).join('/') });
     folderId = await find();
     created = true;
   }
@@ -61,4 +63,4 @@ async function resolveTarget(run, rootId, segments) {
   return { folderId, created, path: segs };
 }
 
-module.exports = { resolveTarget, monthPath, stripLeadingDate, cleanSegment, FULLWIDTH_SLASH };
+module.exports = { resolveTarget, driveFs, toRclone, monthPath, stripLeadingDate, cleanSegment, FULLWIDTH_SLASH };

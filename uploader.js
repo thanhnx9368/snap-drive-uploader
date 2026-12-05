@@ -8,12 +8,15 @@
 const { EventEmitter } = require('events');
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { isNotFound } = require('./rclone-rc');
 
 const LOG_JSON = 'appuploadanh-log.json';
 const TEXT_LOG_DIR = 'upload-logs';
 const IGNORED_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini', LOG_JSON]);
 const RETRY_DELAYS_MS = [5000, 15000, 45000];
+// Google chặn: hết 750GB/ngày, hết dung lượng, hoặc gọi API quá nhanh
+const QUOTA_RE = /uploadLimitExceeded|upload limit|storageQuotaExceeded|quota.*exceeded|exceeded.*quota/i;
+const RATE_RE = /userRateLimitExceeded|rateLimitExceeded|User rate limit exceeded|429/i;
 const MAX_SESSIONS_KEPT = 100;
 const MAX_ERRORS_PER_SESSION = 50;
 
@@ -134,7 +137,8 @@ class UploadLog {
       id: `session_${Date.now()}`,
       startTime: new Date().toISOString(),
       endTime: null,
-      driveFolderId: config.folderId,
+      driveFolderId: config.folderId || null,
+      target: config.target || 'drive',
       filesUploaded: 0,
       filesFailed: 0,
       totalBytesUploaded: 0,
@@ -197,18 +201,23 @@ class UploadLog {
 class Uploader extends EventEmitter {
   /**
    * @param {object} opts
-   *  folderPath, folderId, overwrite, startFromName, expectedTotal
-   *  rclone (đường dẫn binary), env, remote ('drive:'), remoteArgs (mặc định --drive-root-folder-id)
+   *  folderPath, overwrite, startFromName, expectedTotal
+   *  rc         RcloneRC (một tiến trình rclone rcd dùng chung)
+   *  dstFs      đích rclone, VD "drive,root_folder_id=XXX:" hoặc "gphotos:"
+   *  dstPrefix  tiền tố đường dẫn trong đích, VD "" hoặc "album/14／11 Bảo An/"
+   *  canReplace đích có thay được file cũ không (Google Photos thì không)
+   *  link       link mở thư mục đích trên web
+   *  statsGroup nhóm thống kê tốc độ trong rclone
    *  concurrency, scanIntervalMs, stableMs, doneIdleMs
    */
   constructor(opts) {
     super();
     this.opts = {
-      rclone: 'rclone',
-      env: process.env,
-      remote: 'drive:',
-      remoteArgs: null,
-      concurrency: 4,
+      dstPrefix: '',
+      canReplace: true,
+      link: '',
+      statsGroup: 'upload',
+      concurrency: 8,
       scanIntervalMs: 3000,
       stableMs: 3000,
       doneIdleMs: 60000,
@@ -217,13 +226,13 @@ class Uploader extends EventEmitter {
       expectedTotal: 0,
       ...opts,
     };
-    if (!this.opts.remoteArgs) this.opts.remoteArgs = ['--drive-root-folder-id', this.opts.folderId];
+    this.rc = this.opts.rc;
 
     this.log = new UploadLog(this.opts.folderPath);
     this.seen = new Map();       // name -> {size, mtimeMs} lần quét trước (để biết file đã ổn định)
     this.queue = [];
     this.queued = new Set();
-    this.active = new Map();     // name -> child process
+    this.active = new Map();     // name -> { jobid }
     this.attempts = new Map();
     this.retryAt = new Map();
     this.failed = new Set();     // đã thử hết số lần
@@ -245,7 +254,7 @@ class Uploader extends EventEmitter {
     this.scanTimer = null;
   }
 
-  get driveLink() { return `https://drive.google.com/drive/folders/${this.opts.folderId}`; }
+  get driveLink() { return this.opts.link; }
 
   // ── lifecycle ──
   start() {
@@ -269,7 +278,7 @@ class Uploader extends EventEmitter {
     this.emitStats();
   }
 
-  // Huỷ ngay: kill toàn bộ rclone đang chạy
+  // Huỷ ngay: dừng toàn bộ job upload đang chạy trong rclone
   cancel() {
     if (this.finished) return;
     this.scanning = false;
@@ -278,7 +287,7 @@ class Uploader extends EventEmitter {
     clearInterval(this.scanTimer);
     this.queue = [];
     this.queued.clear();
-    for (const child of this.active.values()) { try { child.kill('SIGTERM'); } catch { /* đã thoát */ } }
+    for (const entry of this.active.values()) this.rc.stopJob(entry.jobid);
     this.active.clear();
     this._finish();
   }
@@ -368,11 +377,23 @@ class Uploader extends EventEmitter {
     while (!this.stopping && !this.paused && this.active.size < this.opts.concurrency && this.queue.length) {
       const name = this.queue.shift();
       this.queued.delete(name);
-      this.uploadOne(name);
+      this.uploadOne(name).catch((e) => this.emitLog(`❌ ${name}: ${e.message}`, 'error'));
     }
   }
 
-  uploadOne(name) {
+  async statRemote(remote) {
+    try {
+      const r = await this.rc.call('operations/stat', {
+        fs: this.opts.dstFs, remote, opt: { noModTime: true, noMimeType: true },
+      }, 60000);
+      return r.item || null;
+    } catch (e) {
+      if (isNotFound(e)) return null;
+      throw e;
+    }
+  }
+
+  async uploadOne(name) {
     const localPath = path.join(this.opts.folderPath, name);
     let file;
     try {
@@ -380,52 +401,58 @@ class Uploader extends EventEmitter {
       file = { name, size: st.size, mtimeMs: Math.floor(st.mtimeMs) };
     } catch { return; }
 
-    const replace = this.opts.overwrite || this.log.hasRecord(name);
-    const args = [
-      'copyto', localPath, this.opts.remote + name,
-      ...this.opts.remoteArgs,
-      '-v', '--stats', '0',
-      '--retries', '1', '--low-level-retries', '5',
-      '--drive-chunk-size', '32M',
-    ];
-    if (!replace) args.push('--ignore-existing');
-
-    const child = spawn(this.opts.rclone, args, { env: this.opts.env, stdio: ['ignore', 'pipe', 'pipe'] });
-    this.active.set(name, child);
+    const entry = { jobid: null };
+    this.active.set(name, entry);
     this.emitStats();
 
-    let output = '';
-    const collect = (d) => { output = (output + d.toString()).slice(-8000); };
-    child.stdout.on('data', collect);
-    child.stderr.on('data', collect);
+    const replace = this.opts.canReplace && (this.opts.overwrite || this.log.hasRecord(name));
+    const remote = this.opts.dstPrefix + name;
+    let result = null;
+    let error = null;
+    try {
+      const existing = await this.statRemote(remote);
+      if (existing && !replace) {
+        result = 'skipped';
+      } else if (!this.cancelled) {
+        await this.rc.runJob('operations/copyfile', {
+          srcFs: this.opts.folderPath, srcRemote: name,
+          dstFs: this.opts.dstFs, dstRemote: remote,
+          _group: this.opts.statsGroup,
+        }, {
+          onJob: (id) => { entry.jobid = id; if (this.cancelled) this.rc.stopJob(id); },
+        });
+        result = existing ? 'replaced' : 'copied';
+      }
+    } catch (e) {
+      error = e;
+    }
 
-    let settled = false;
-    const done = (code, spawnError) => {
-      if (settled) return;
-      settled = true;
-      if (this.active.get(name) === child) this.active.delete(name);
-      if (this.cancelled) return;
+    if (this.active.get(name) === entry) this.active.delete(name);
+    if (this.cancelled) return;
 
-      if (code === 0) {
-        const copied = /:\s+Copied \(/.test(output);
-        this.log.markUploaded(file, { skippedExisting: !copied });
-        this.attempts.delete(name);
-        this.retryAt.delete(name);
-        this.lastActivity = Date.now();
-        if (copied) {
-          this.sessionUploaded++;
-          this.uploadTimes.push(Date.now());
-          if (this.uploadTimes.length > 200) this.uploadTimes.shift();
-          const replaced = /Copied \(replaced/.test(output);
-          this.emitLog(`✅ ${name}${replaced ? ' — đã thay bản trên Drive' : ''}`, 'success');
-        } else {
-          this.emitLog(`↷ ${name} — đã có trên Drive, bỏ qua`, 'info');
-        }
+    if (result) {
+      const copied = result !== 'skipped';
+      this.log.markUploaded(file, { skippedExisting: !copied });
+      this.attempts.delete(name);
+      this.retryAt.delete(name);
+      this.lastActivity = Date.now();
+      if (copied) {
+        this.sessionUploaded++;
+        this.uploadTimes.push(Date.now());
+        if (this.uploadTimes.length > 200) this.uploadTimes.shift();
+        this.emitLog(`✅ ${name}${result === 'replaced' ? ' — đã thay bản trên Drive' : ''}`, 'success');
       } else {
-        const errLine = spawnError
-          ? (spawnError.code === 'ENOENT' ? 'không tìm thấy rclone' : spawnError.message)
-          : (output.split('\n').filter((l) => /ERROR|Failed/.test(l)).pop() || `rclone thoát với mã ${code}`)
-              .replace(/^.*?(ERROR|NOTICE)\s*:\s*/, '').trim();
+        this.emitLog(`↷ ${name} — đã có ở nơi lưu, bỏ qua`, 'info');
+      }
+    } else if (error) {
+      const errLine = String(error.message || error).split('\n').pop().trim();
+      if (QUOTA_RE.test(errLine) && !this.paused) {
+        // Lỗi này thử lại cũng vô ích: tạm dừng và báo rõ cho người dùng
+        this.retryAt.set(name, Date.now() + RETRY_DELAYS_MS[0]);
+        this.paused = true;
+        this.emitLog(`⛔ Google chặn upload: ${errLine}. Thường do hết 750GB/ngày hoặc Drive hết dung lượng — đã tạm dừng, bấm "Tiếp tục" khi muốn thử lại.`, 'error');
+        this.emit('blocked', { reason: 'quota', message: errLine });
+      } else {
         const n = (this.attempts.get(name) || 0) + 1;
         this.attempts.set(name, n);
         if (n > RETRY_DELAYS_MS.length) {
@@ -433,20 +460,18 @@ class Uploader extends EventEmitter {
           this.log.logError(name, errLine);
           this.emitLog(`❌ ${name}: ${errLine} — đã thử ${n} lần, sẽ thử lại khi đối chiếu`, 'error');
         } else {
-          const delay = RETRY_DELAYS_MS[n - 1];
+          // Bị giới hạn tốc độ thì chờ lâu hơn một chút
+          const delay = RETRY_DELAYS_MS[n - 1] * (RATE_RE.test(errLine) ? 2 : 1);
           this.retryAt.set(name, Date.now() + delay);
           this.emitLog(`⚠️ ${name}: ${errLine} — thử lại sau ${delay / 1000}s (lần ${n}/${RETRY_DELAYS_MS.length})`, 'warn');
         }
       }
+    }
 
-      if (this.stopping && this.active.size === 0) { this._finish(); return; }
-      this.pump();
-      this.emitStats();
-      this.checkDone();
-    };
-
-    child.on('close', (code) => done(code));
-    child.on('error', (err) => done(-1, err));
+    if (this.stopping && this.active.size === 0) { this._finish(); return; }
+    this.pump();
+    this.emitStats();
+    this.checkDone();
   }
 
   // ── done detection & verification ──
@@ -463,25 +488,21 @@ class Uploader extends EventEmitter {
     this.verify();
   }
 
-  listRemote() {
-    return new Promise((resolve, reject) => {
-      const args = ['lsjson', this.opts.remote, ...this.opts.remoteArgs, '--files-only', '--no-mimetype', '--no-modtime'];
-      const child = spawn(this.opts.rclone, args, { env: this.opts.env, stdio: ['ignore', 'pipe', 'pipe'] });
-      let out = '', err = '';
-      const timer = setTimeout(() => { child.kill('SIGTERM'); reject(new Error('quá thời gian 120s')); }, 120000);
-      child.stdout.on('data', (d) => { out += d; });
-      child.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
-      child.on('error', (e) => { clearTimeout(timer); reject(e); });
-      child.on('close', (code) => {
-        clearTimeout(timer);
-        if (code !== 0) return reject(new Error(err.trim().split('\n').pop() || `mã ${code}`));
-        try {
-          const map = new Map();
-          for (const item of JSON.parse(out || '[]')) map.set(item.Name, item.Size);
-          resolve(map);
-        } catch (e) { reject(e); }
-      });
-    });
+  async listRemote() {
+    let r;
+    try {
+      r = await this.rc.call('operations/list', {
+        fs: this.opts.dstFs,
+        remote: this.opts.dstPrefix.replace(/\/+$/, ''),
+        opt: { filesOnly: true, noModTime: true, noMimeType: true },
+      }, 120000);
+    } catch (e) {
+      if (isNotFound(e)) return new Map(); // thư mục / album chưa có gì
+      throw e;
+    }
+    const map = new Map();
+    for (const item of r.list || []) map.set(item.Name, item.Size);
+    return map;
   }
 
   async verify() {

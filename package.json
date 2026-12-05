@@ -1,6 +1,6 @@
 {
   "name": "snappy-drive",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Auto upload images from a local folder to Google Drive — by Snappy Studio",
   "main": "main.js",
   "scripts": {
@@ -21,6 +21,8 @@
     "files": [
       "main.js",
       "uploader.js",
+      "downloads.js",
+      "rclone-rc.js",
       "exif.js",
       "drive-target.js",
       "preload.js",

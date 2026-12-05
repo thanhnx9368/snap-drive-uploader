@@ -11,234 +11,451 @@
 </head>
 
 <body>
-  <!-- ═══ Thanh tiêu đề ═══ -->
-  <header class="titlebar">
-    <div class="brand"><img src="assets/logo-mark.png" class="brand-logo" alt=""><span class="title">Snappy Drive</span></div>
-    <div class="titlebar-right">
-      <div class="status" id="status-pill"><span class="dot"></span><span id="status-text">Sẵn sàng</span></div>
-      <button id="btn-settings" class="tb-btn" title="Tài khoản Google Drive" aria-label="Tài khoản Google Drive">
-        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M10 12.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6Zm7.1-1.9-1.5-.4a5.8 5.8 0 0 1-.5 1.2l.8 1.3-1.4 1.4-1.3-.8c-.4.2-.8.4-1.2.5l-.4 1.5H8.4L8 14.1a5.8 5.8 0 0 1-1.2-.5l-1.3.8-1.4-1.4.8-1.3a5.8 5.8 0 0 1-.5-1.2l-1.5-.4V9l1.5-.4c.1-.4.3-.8.5-1.2l-.8-1.3 1.4-1.4 1.3.8c.4-.2.8-.4 1.2-.5l.4-1.5h2l.4 1.5c.4.1.8.3 1.2.5l1.3-.8 1.4 1.4-.8 1.3c.2.4.4.8.5 1.2l1.5.4v2Z"/></svg>
-      </button>
-    </div>
-  </header>
+  <div class="backdrop" aria-hidden="true"></div>
+  <div class="drag-strip" aria-hidden="true"></div>
 
-  <div class="shell">
-    <!-- ═══ Sidebar ═══ -->
-    <aside class="sidebar">
-      <div id="setup-alert" class="alert hidden">
+  <div class="app">
+    <!-- ═══ Thanh điều hướng ═══ -->
+    <aside class="nav glass">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 17.5H6a4 4 0 0 1-.6-8A6 6 0 0 1 17 8.2a4.5 4.5 0 0 1 .8 9.3H17M12 20v-8m-3 3 3-3 3 3"/></svg>
+        </div>
+        <div>
+          <div class="brand-name">Snappy Drive</div>
+          <div class="brand-sub">PHOTOS &amp; DRIVE · 2.0.0</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-page="browse">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.8 6A1.6 1.6 0 0 1 4.4 4.4h3.3l1.6 1.7h6.3a1.6 1.6 0 0 1 1.6 1.6v6.7a1.6 1.6 0 0 1-1.6 1.6H4.4a1.6 1.6 0 0 1-1.6-1.6V6Z"/></svg>
+          <span>Chọn thư mục</span>
+        </button>
+        <button class="nav-item" data-page="upload">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3.5m-3.6 3.6L10 3.5l3.6 3.6M3.5 12.5v2.7c0 .7.6 1.3 1.3 1.3h10.4c.7 0 1.3-.6 1.3-1.3v-2.7"/></svg>
+          <span>Tải lên</span><span id="nav-upload-badge" class="nav-badge hidden"></span>
+        </button>
+        <button class="nav-item" data-page="history">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="m3.5 13.5 3.8-3.8 3 3 2-2 4.2 4.2"/><circle cx="13" cy="7.6" r="1.2"/></svg>
+          <span>Đã tải lên</span>
+        </button>
+        <button class="nav-item" data-page="drive">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.4 3.5h5.2l4.6 8-2.6 4.5H5.4L2.8 11.5l4.6-8Z"/></svg>
+          <span>Quản lí Google Drive</span>
+        </button>
+        <button class="nav-item" data-page="download">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5V13m-3.6-3.6L10 13l3.6-3.6M3.5 16.5h13"/></svg>
+          <span>Tải về</span><span id="nav-download-badge" class="nav-badge hidden"></span>
+        </button>
+        <button class="nav-item" data-page="log">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5.5h12M4 10h12M4 14.5h7"/></svg>
+          <span>Nhật ký</span>
+        </button>
+        <button class="nav-item" data-page="settings">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.8v1.8m0 10.8v1.8m7.2-7.2h-1.8M4.6 10H2.8m12.3-5.1-1.3 1.3m-7.6 7.6-1.3 1.3m10.2 0-1.3-1.3M6.2 6.2 4.9 4.9"/></svg>
+          <span>Cài đặt</span>
+        </button>
+      </nav>
+
+      <div class="spacer"></div>
+
+      <div id="setup-alert" class="nav-alert hidden">
         <span id="setup-alert-text">Chưa kết nối Google Drive</span>
         <button id="btn-open-setup" class="link-btn">Kết nối</button>
       </div>
 
-      <div id="form-view" class="side-scroll">
-        <div class="group-label">Lưu vào Google Drive</div>
-        <div class="group">
-          <div id="month-pick" class="row hidden">
-            <span class="row-icon">
-              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.6 1.6H16a1.5 1.5 0 0 1 1.5 1.5v7.4A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z"/></svg>
-            </span>
-            <select id="month-select" class="select" aria-label="Thư mục tháng"></select>
-            <button id="btn-month-menu" class="link-btn" title="Thêm tháng mới">Thêm</button>
-          </div>
-          <div id="month-add" class="month-add">
-            <input type="text" id="month-link" class="field" placeholder="Dán link thư mục tháng (VD: T11)">
-            <div class="month-add-row">
-              <input type="text" id="month-name" class="field" placeholder="Tên, VD T11/2026">
-              <button id="btn-save-month" class="btn btn-blue btn-small" disabled>Lưu</button>
-              <button id="btn-cancel-month" class="btn btn-small hidden">Huỷ</button>
-            </div>
-            <div id="month-status" class="note"></div>
-          </div>
-        </div>
-        <div id="month-warning" class="warn hidden"></div>
-        <div id="month-actions" class="sub-actions hidden">
-          <button id="btn-open-month" class="link-btn">Mở thư mục tháng trên Drive</button>
-        </div>
-
-        <div id="client-group">
-          <div class="group-label">Buổi chụp</div>
-          <div class="group">
-            <label class="row">
-              <span class="row-label">Ngày chụp</span>
-              <input type="date" id="shoot-date" class="field field-inline">
-            </label>
-            <label class="row">
-              <span class="row-label">Tên khách</span>
-              <input type="text" id="dest-name" class="field field-inline" placeholder="Thôi nôi Bảo An">
-            </label>
-            <label class="row">
-              <span class="row-label">Số ảnh dự kiến</span>
-              <input type="number" id="expected-total" class="field field-inline field-num" min="0" placeholder="Tuỳ chọn">
-            </label>
-          </div>
-          <div id="shoot-date-hint" class="note pad"></div>
-        </div>
-        <div id="path-preview" class="path hidden"></div>
-
-        <details id="advanced" class="advanced">
-          <summary>Tuỳ chọn nâng cao</summary>
-          <div class="group">
-            <label class="row toggle-row">
-              <span class="row-label">Upload thẳng vào thư mục đã chọn</span>
-              <input type="checkbox" id="direct-mode" class="switch">
-            </label>
-            <label class="row toggle-row">
-              <span class="row-label">Sleep máy sau khi xong</span>
-              <select id="sleep-minutes" class="select-mini">
-                <option value="5">5 phút</option>
-                <option value="10" selected>10 phút</option>
-                <option value="15">15 phút</option>
-                <option value="30">30 phút</option>
-              </select>
-              <input type="checkbox" id="auto-sleep" class="switch">
-            </label>
-            <label class="row toggle-row">
-              <span class="row-label">Chỉ upload từ mã ảnh</span>
-              <input type="text" id="start-from-file-input" class="field field-mini" placeholder="_NXT3311">
-              <input type="checkbox" id="start-from-file-checkbox" class="switch">
-            </label>
-            <label class="row toggle-row" title="Mặc định ảnh export lại sẽ tự thay bản cũ. Bật để thay cả file trùng tên có sẵn trên Drive.">
-              <span class="row-label">Đè file trùng tên trên Drive</span>
-              <input type="checkbox" id="overwrite" class="switch">
-            </label>
-          </div>
-        </details>
-      </div>
-
-      <!-- Khi đang chạy -->
-      <div id="run-view" class="side-scroll hidden">
-        <div class="group-label">Đang upload</div>
-        <div class="group">
-          <div class="row">
-            <span class="row-icon blue">
-              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.6 1.6H16a1.5 1.5 0 0 1 1.5 1.5v7.4A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z"/></svg>
-            </span>
-            <div class="row-text"><div class="row-caption">Từ folder</div><div id="sum-folder" class="row-value"></div></div>
-            <button id="btn-open-local" class="link-btn">Mở</button>
-          </div>
-          <div class="row">
-            <span class="row-icon green">
-              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M14.6 8.1A5 5 0 0 0 5 7.5a3.8 3.8 0 0 0 .7 7.5h8.6a3.5 3.5 0 0 0 .3-6.9Z"/></svg>
-            </span>
-            <div class="row-text"><div class="row-caption">Lên Drive</div><div id="sum-drive" class="row-value"></div></div>
-            <button id="btn-open-drive-side" class="link-btn">Mở</button>
-          </div>
-        </div>
-        <div id="sum-options" class="tags"></div>
-        <p id="run-tip" class="note pad">Cứ export tiếp trong Lightroom — ảnh mới vào folder sẽ tự được upload. Có thể thu nhỏ app, tiến độ hiện trên thanh menu.</p>
-      </div>
-
-      <div class="side-footer">
-        <div id="idle-actions">
-          <button id="btn-start" class="btn btn-blue btn-large" disabled>Bắt đầu upload</button>
-          <p id="start-hint" class="note center-text"></p>
-        </div>
-        <div id="running-actions" class="hidden">
-          <div class="btn-row">
-            <button id="btn-pause" class="btn">Tạm dừng</button>
-            <button id="btn-check" class="btn" title="Thử lại ngay file lỗi và đối chiếu với Drive">Kiểm tra</button>
-          </div>
-          <button id="btn-stop" class="btn btn-large btn-quiet-red">Dừng</button>
-        </div>
-        <div id="after-actions" class="hidden">
-          <button id="btn-new-session" class="btn btn-blue btn-large">Buổi chụp mới</button>
-          <button id="btn-resume-session" class="btn btn-large">Chạy lại buổi này</button>
-        </div>
-      </div>
+      <button class="account" id="account" title="Tài khoản & kết nối">
+        <span class="avatar">G</span>
+        <span class="account-text">
+          <span class="account-name" id="acc-name">Google Drive</span>
+          <span class="account-sub"><span class="dot" id="acc-dot"></span><span id="acc-status">Đang kiểm tra…</span></span>
+        </span>
+      </button>
     </aside>
 
-    <!-- ═══ Nội dung chính ═══ -->
-    <main class="content">
-      <!-- Chưa có folder: vùng kéo thả lớn -->
-      <section id="drop-hero" class="drop-hero" tabindex="0" role="button" aria-label="Chọn folder ảnh">
-        <div class="drop-inner">
-          <div class="drop-icon">
-            <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">
-              <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"
-                d="M46 46h3.5a10.5 10.5 0 0 0 1.4-20.9A15 15 0 0 0 22 21.5 12 12 0 0 0 16 46h2" />
-              <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M32 52V31m-8 8 8-8 8 8" />
-            </svg>
+    <!-- ═══ Nội dung ═══ -->
+    <main class="main glass">
+      <header class="page-head">
+        <div class="page-num" id="page-num">01</div>
+        <div class="page-titles">
+          <div class="eyebrow" id="page-eyebrow">BƯỚC 1 · CHỌN ẢNH</div>
+          <h1 id="page-title">Chọn thư mục ảnh</h1>
+          <p id="page-sub">Bấm đúp để mở thư mục, hoặc kéo thả thư mục từ Finder vào đây.</p>
+        </div>
+        <div class="target-toggle" role="radiogroup" aria-label="Nơi lưu ảnh">
+          <button class="pill" data-target="photos" role="radio">PHOTOS</button>
+          <button class="pill active" data-target="drive" role="radio">DRIVE</button>
+        </div>
+      </header>
+
+      <!-- 01 · Chọn thư mục -->
+      <section class="page" id="page-browse">
+        <div class="toolbar">
+          <button class="circle" id="br-back" title="Quay lại" aria-label="Quay lại"><svg viewBox="0 0 20 20"><path d="m12 4.5-5.5 5.5 5.5 5.5"/></svg></button>
+          <button class="circle" id="br-fwd" title="Tiến tới" aria-label="Tiến tới"><svg viewBox="0 0 20 20"><path d="m8 4.5 5.5 5.5L8 15.5"/></svg></button>
+          <button class="circle" id="br-up" title="Thư mục cha" aria-label="Thư mục cha"><svg viewBox="0 0 20 20"><path d="M10 16V4.5M5 9.5l5-5 5 5"/></svg></button>
+          <div class="crumbs" id="br-crumbs"></div>
+          <button class="circle" id="br-refresh" title="Làm mới" aria-label="Làm mới"><svg viewBox="0 0 20 20"><path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9M15.5 3.8v3.5H12"/></svg></button>
+          <label class="search"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/></svg><input id="br-filter" placeholder="Lọc theo tên…"></label>
+        </div>
+        <div class="browse-body">
+          <div class="places card">
+            <div class="label">Ổ ĐĨA</div>
+            <div id="br-places"></div>
           </div>
-          <h1>Kéo thả folder ảnh vào đây</h1>
-          <p>Ảnh Lightroom export vào folder sẽ tự upload lên Google Drive</p>
-          <button id="btn-choose-folder" class="btn btn-blue">Chọn folder…</button>
-          <span class="kbd-hint">hoặc nhấn ⌘O</span>
+          <div class="card br-main">
+            <div class="br-head">
+              <span id="br-count" class="muted-strong"></span>
+              <span class="spacer"></span>
+              <span class="zoom"><span>−</span><input type="range" id="br-zoom" min="110" max="280" value="180" aria-label="Cỡ ảnh"><span>+</span></span>
+            </div>
+            <div id="br-grid" class="br-grid"></div>
+            <div id="br-empty" class="empty hidden"></div>
+          </div>
+        </div>
+        <div class="dock">
+          <div class="dock-thumb" id="br-dock-thumb"></div>
+          <div class="dock-text">
+            <div class="dock-name" id="br-dock-name"></div>
+            <div class="dock-meta" id="br-dock-meta"></div>
+          </div>
+          <span class="spacer"></span>
+          <div class="stack" id="br-stack"></div>
+          <button class="cta" id="br-use" disabled>Tải lên thư mục này <span class="cta-arrow"><svg viewBox="0 0 20 20"><path d="M6.5 13.5 13.5 6.5M7.5 6.5h6v6"/></svg></span></button>
         </div>
       </section>
 
-      <!-- Đã có folder -->
-      <section id="workspace" class="workspace hidden">
-        <div class="ws-header">
-          <div class="ws-folder">
-            <div class="ws-folder-icon">
-              <svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.6 1.6H16a1.5 1.5 0 0 1 1.5 1.5v7.4A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z"/></svg>
-            </div>
-            <div class="ws-folder-text">
-              <div id="folder-name" class="ws-title"></div>
-              <div id="folder-meta" class="ws-sub"></div>
-            </div>
-            <button id="btn-change-folder" class="btn btn-small">Đổi folder</button>
-          </div>
-        </div>
+      <!-- 02 · Tải lên -->
+      <section class="page hidden" id="page-upload">
+        <div class="up-body">
+          <aside class="card up-side">
+            <div id="form-view" class="side-scroll">
+              <div id="dest-drive">
+                <div class="group-label">Lưu vào Google Drive</div>
+                <div class="group">
+                  <div id="month-pick" class="row hidden">
+                    <span class="row-icon"><svg viewBox="0 0 20 20"><path d="M2.8 6A1.6 1.6 0 0 1 4.4 4.4h3.3l1.6 1.7h6.3a1.6 1.6 0 0 1 1.6 1.6v6.7a1.6 1.6 0 0 1-1.6 1.6H4.4a1.6 1.6 0 0 1-1.6-1.6V6Z"/></svg></span>
+                    <select id="month-select" class="select" aria-label="Thư mục tháng"></select>
+                    <button id="btn-month-menu" class="link-btn" title="Thêm tháng mới">Thêm</button>
+                  </div>
+                  <div id="month-add" class="month-add">
+                    <input type="text" id="month-link" class="field" placeholder="Dán link thư mục tháng (VD: T11)">
+                    <div class="month-add-row">
+                      <input type="text" id="month-name" class="field" placeholder="Tên, VD T11/2026">
+                      <button id="btn-save-month" class="btn btn-primary btn-small" disabled>Lưu</button>
+                      <button id="btn-cancel-month" class="btn btn-small hidden">Huỷ</button>
+                    </div>
+                    <div id="month-status" class="note"></div>
+                  </div>
+                </div>
+                <div id="month-warning" class="warn hidden"></div>
+                <div id="month-actions" class="sub-actions hidden">
+                  <button id="btn-open-month" class="link-btn">Mở thư mục tháng trên Drive</button>
+                </div>
+              </div>
 
-        <div class="progress-card" id="hero" data-phase="idle">
-          <div class="pc-top">
-            <div>
-              <div id="hero-label" class="pc-label">Sẵn sàng</div>
-              <div class="pc-count"><span id="hero-done">0</span><span class="pc-total"> / <span id="hero-target">0</span> ảnh</span></div>
-            </div>
-            <div class="pc-right">
-              <div id="hero-pct" class="pc-pct">0%</div>
-              <div id="hero-eta" class="pc-eta"></div>
-            </div>
-          </div>
-          <div class="bar"><div id="progress-fill" class="bar-fill"></div></div>
-          <div class="pc-bottom">
-            <div id="hero-sub" class="pc-sub"></div>
-            <div id="chips" class="chips"></div>
-          </div>
-          <div id="done-actions" class="pc-actions hidden">
-            <button id="btn-copy-link" class="btn btn-blue">Copy link cho khách</button>
-            <button id="btn-open-drive" class="btn">Mở trên Drive</button>
-            <span class="note">Link xem công khai — khách mở không cần đăng nhập</span>
-          </div>
-        </div>
+              <div id="dest-photos" class="hidden">
+                <div class="group-label">Album Google Photos</div>
+                <div class="group">
+                  <label class="row">
+                    <span class="row-label">Tên album</span>
+                    <input type="text" id="album-name" class="field field-inline" placeholder="Tự đặt theo ngày + tên khách">
+                  </label>
+                </div>
+                <p class="note pad">Ảnh trùng tên đã có trong album sẽ được bỏ qua (Google Photos không cho thay ảnh cũ).</p>
+              </div>
 
-        <div class="view-bar">
-          <div class="segmented" role="tablist">
-            <button class="seg active" data-tab="files" role="tab">Ảnh <span id="files-count" class="count"></span></button>
-            <button class="seg" data-tab="log" role="tab">Nhật ký</button>
-            <button class="seg" data-tab="history" role="tab">Lịch sử</button>
-          </div>
-          <span class="spacer"></span>
-          <div id="file-filter" class="segmented small">
-            <button class="seg active" data-filter="all">Tất cả</button>
-            <button class="seg" data-filter="pending">Chưa xong</button>
-            <button class="seg" data-filter="error">Lỗi</button>
-          </div>
-          <div id="view-toggle" class="segmented small icon-seg" role="radiogroup" aria-label="Kiểu hiển thị">
-            <button class="seg" data-view="grid" title="Dạng lưới" aria-label="Dạng lưới">
-              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z"/></svg>
-            </button>
-            <button class="seg active" data-view="list" title="Dạng danh sách" aria-label="Dạng danh sách">
-              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M2 3h2v2H2zM6 3.25h8v1.5H6zM2 7h2v2H2zM6 7.25h8v1.5H6zM2 11h2v2H2zM6 11.25h8v1.5H6z"/></svg>
-            </button>
-          </div>
-          <button id="btn-clear-logs" class="link-btn hidden">Xoá nhật ký</button>
-        </div>
+              <div id="client-group">
+                <div class="group-label">Buổi chụp</div>
+                <div class="group">
+                  <label class="row">
+                    <span class="row-label">Ngày chụp</span>
+                    <input type="date" id="shoot-date" class="field field-inline">
+                  </label>
+                  <label class="row">
+                    <span class="row-label">Tên khách</span>
+                    <input type="text" id="dest-name" class="field field-inline" placeholder="Thôi nôi Bảo An">
+                  </label>
+                  <label class="row">
+                    <span class="row-label">Số ảnh dự kiến</span>
+                    <input type="number" id="expected-total" class="field field-inline field-num" min="0" placeholder="Tuỳ chọn">
+                  </label>
+                </div>
+                <div id="shoot-date-hint" class="note pad"></div>
+              </div>
+              <div id="path-preview" class="path hidden"></div>
 
-        <div id="tab-files" class="tab-body">
-          <div id="list-head" class="list-head hidden">
-            <span></span><span>Tên</span><span>Trạng thái</span><span class="right">Dung lượng</span>
+              <details id="advanced" class="advanced">
+                <summary>Tuỳ chọn nâng cao</summary>
+                <div class="group">
+                  <label class="row toggle-row drive-only">
+                    <span class="row-label">Upload thẳng vào thư mục đã chọn</span>
+                    <input type="checkbox" id="direct-mode" class="switch">
+                  </label>
+                  <label class="row toggle-row">
+                    <span class="row-label">Sleep máy sau khi xong</span>
+                    <select id="sleep-minutes" class="select-mini">
+                      <option value="5">5 phút</option>
+                      <option value="10" selected>10 phút</option>
+                      <option value="15">15 phút</option>
+                      <option value="30">30 phút</option>
+                    </select>
+                    <input type="checkbox" id="auto-sleep" class="switch">
+                  </label>
+                  <label class="row toggle-row">
+                    <span class="row-label">Chỉ upload từ mã ảnh</span>
+                    <input type="text" id="start-from-file-input" class="field field-mini" placeholder="_NXT3311">
+                    <input type="checkbox" id="start-from-file-checkbox" class="switch">
+                  </label>
+                  <label class="row toggle-row drive-only" title="Mặc định ảnh export lại sẽ tự thay bản cũ. Bật để thay cả file trùng tên có sẵn trên Drive.">
+                    <span class="row-label">Đè file trùng tên trên Drive</span>
+                    <input type="checkbox" id="overwrite" class="switch">
+                  </label>
+                </div>
+              </details>
+            </div>
+
+            <div id="run-view" class="side-scroll hidden">
+              <div class="group-label">Đang upload</div>
+              <div class="group">
+                <div class="row">
+                  <span class="row-icon"><svg viewBox="0 0 20 20"><path d="M2.8 6A1.6 1.6 0 0 1 4.4 4.4h3.3l1.6 1.7h6.3a1.6 1.6 0 0 1 1.6 1.6v6.7a1.6 1.6 0 0 1-1.6 1.6H4.4a1.6 1.6 0 0 1-1.6-1.6V6Z"/></svg></span>
+                  <div class="row-text"><div class="row-caption">Từ folder</div><div id="sum-folder" class="row-value"></div></div>
+                  <button id="btn-open-local" class="link-btn">Mở</button>
+                </div>
+                <div class="row">
+                  <span class="row-icon green"><svg viewBox="0 0 20 20"><path d="M14.6 8.1A5 5 0 0 0 5 7.5a3.8 3.8 0 0 0 .7 7.5h8.6a3.5 3.5 0 0 0 .3-6.9Z"/></svg></span>
+                  <div class="row-text"><div class="row-caption" id="sum-dest-caption">Lên Drive</div><div id="sum-drive" class="row-value"></div></div>
+                  <button id="btn-open-drive-side" class="link-btn">Mở</button>
+                </div>
+              </div>
+              <div id="sum-options" class="tags"></div>
+              <p id="run-tip" class="note pad">Cứ export tiếp trong Lightroom — ảnh mới vào folder sẽ tự được upload. Có thể thu nhỏ app, tiến độ hiện trên thanh menu.</p>
+            </div>
+
+            <div class="side-footer">
+              <div id="idle-actions">
+                <button id="btn-start" class="cta cta-block" disabled>Bắt đầu upload <span class="cta-arrow"><svg viewBox="0 0 20 20"><path d="M6.5 13.5 13.5 6.5M7.5 6.5h6v6"/></svg></span></button>
+                <p id="start-hint" class="note center-text"></p>
+              </div>
+              <div id="running-actions" class="hidden">
+                <div class="btn-row">
+                  <button id="btn-pause" class="btn">Tạm dừng</button>
+                  <button id="btn-check" class="btn" title="Thử lại ngay file lỗi và đối chiếu với nơi lưu">Kiểm tra</button>
+                </div>
+                <button id="btn-stop" class="btn btn-large btn-quiet-red">Dừng</button>
+              </div>
+              <div id="after-actions" class="hidden">
+                <button id="btn-new-session" class="btn btn-primary btn-large">Buổi chụp mới</button>
+                <button id="btn-resume-session" class="btn btn-large">Chạy lại buổi này</button>
+              </div>
+            </div>
+          </aside>
+
+          <div class="up-main">
+            <section id="drop-hero" class="card drop-hero" tabindex="0" role="button" aria-label="Chọn folder ảnh">
+              <div class="drop-inner">
+                <div class="drop-icon">
+                  <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
+                    <path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M46 46h3.5a10.5 10.5 0 0 0 1.4-20.9A15 15 0 0 0 22 21.5 12 12 0 0 0 16 46h2" />
+                    <path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M32 52V31m-8 8 8-8 8 8" />
+                  </svg>
+                </div>
+                <h2>Chưa chọn thư mục ảnh</h2>
+                <p>Kéo thả folder Lightroom export vào đây, hoặc chọn ở bước 01</p>
+                <div class="btn-row center">
+                  <button id="btn-go-browse" class="btn btn-primary">Duyệt thư mục</button>
+                  <button id="btn-choose-folder" class="btn">Mở bằng Finder…</button>
+                </div>
+                <span class="kbd-hint">hoặc nhấn ⌘O</span>
+              </div>
+            </section>
+
+            <section id="workspace" class="workspace hidden">
+              <div class="ws-header card">
+                <div class="ws-folder-icon"><svg viewBox="0 0 20 20"><path d="M2.8 6A1.6 1.6 0 0 1 4.4 4.4h3.3l1.6 1.7h6.3a1.6 1.6 0 0 1 1.6 1.6v6.7a1.6 1.6 0 0 1-1.6 1.6H4.4a1.6 1.6 0 0 1-1.6-1.6V6Z"/></svg></div>
+                <div class="ws-folder-text">
+                  <div id="folder-name" class="ws-title"></div>
+                  <div id="folder-meta" class="ws-sub"></div>
+                </div>
+                <div class="status" id="status-pill"><span class="dot"></span><span id="status-text">Sẵn sàng</span></div>
+                <button id="btn-change-folder" class="btn btn-small">Đổi folder</button>
+              </div>
+
+              <div class="progress-card card" id="hero" data-phase="idle">
+                <div class="pc-top">
+                  <div>
+                    <div id="hero-label" class="pc-label">Sẵn sàng</div>
+                    <div class="pc-count"><span id="hero-done">0</span><span class="pc-total"> / <span id="hero-target">0</span> ảnh</span></div>
+                  </div>
+                  <div class="pc-right">
+                    <div id="hero-pct" class="pc-pct">0%</div>
+                    <div class="pc-meta"><span id="hero-speed" class="pc-speed"></span><span id="hero-eta" class="pc-eta"></span></div>
+                  </div>
+                </div>
+                <div class="bar"><div id="progress-fill" class="bar-fill"></div></div>
+                <div class="pc-bottom">
+                  <div id="hero-sub" class="pc-sub"></div>
+                  <div id="chips" class="chips"></div>
+                </div>
+                <div id="done-actions" class="pc-actions hidden">
+                  <button id="btn-copy-link" class="btn btn-primary">Copy link cho khách</button>
+                  <button id="btn-open-drive" class="btn">Mở trên Drive</button>
+                  <span class="note" id="done-note">Link xem công khai — khách mở không cần đăng nhập</span>
+                </div>
+              </div>
+
+              <div class="view-bar">
+                <span class="muted-strong">Ảnh <span id="files-count" class="count"></span></span>
+                <span class="spacer"></span>
+                <div id="file-filter" class="segmented">
+                  <button class="seg active" data-filter="all">Tất cả</button>
+                  <button class="seg" data-filter="pending">Chưa xong</button>
+                  <button class="seg" data-filter="error">Lỗi</button>
+                </div>
+                <div id="view-toggle" class="segmented icon-seg" role="radiogroup" aria-label="Kiểu hiển thị">
+                  <button class="seg" data-view="grid" title="Dạng lưới" aria-label="Dạng lưới"><svg viewBox="0 0 16 16"><path class="fill" d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z"/></svg></button>
+                  <button class="seg active" data-view="list" title="Dạng danh sách" aria-label="Dạng danh sách"><svg viewBox="0 0 16 16"><path class="fill" d="M2 3h2v2H2zM6 3.25h8v1.5H6zM2 7h2v2H2zM6 7.25h8v1.5H6zM2 11h2v2H2zM6 11.25h8v1.5H6z"/></svg></button>
+                </div>
+              </div>
+
+              <div id="tab-files" class="tab-body card">
+                <div id="list-head" class="list-head hidden">
+                  <span></span><span>Tên</span><span>Trạng thái</span><span class="right">Dung lượng</span>
+                </div>
+                <div id="file-grid" class="grid list"></div>
+                <div id="files-empty" class="empty hidden"></div>
+              </div>
+            </section>
           </div>
-          <div id="file-grid" class="grid list"></div>
-          <div id="files-empty" class="empty hidden"></div>
         </div>
-        <div id="tab-log" class="tab-body hidden">
+      </section>
+
+      <!-- 03 · Đã tải lên -->
+      <section class="page hidden" id="page-history">
+        <div id="history-list" class="history card"></div>
+      </section>
+
+      <!-- 04 · Quản lí Google Drive -->
+      <section class="page hidden" id="page-drive">
+        <div class="toolbar">
+          <div class="segmented" id="dm-roots">
+            <button class="seg active" data-root="my">Drive của tôi</button>
+            <button class="seg" data-root="shared">Được chia sẻ</button>
+          </div>
+          <div class="crumbs" id="dm-crumbs"></div>
+          <button class="circle" id="dm-refresh" title="Làm mới" aria-label="Làm mới"><svg viewBox="0 0 20 20"><path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9M15.5 3.8v3.5H12"/></svg></button>
+          <label class="search"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/></svg><input id="dm-filter" placeholder="Lọc theo tên…"></label>
+        </div>
+        <div class="card dm-card">
+          <div class="dm-head">
+            <span id="dm-count" class="muted-strong"></span>
+            <span id="dm-quota" class="muted"></span>
+            <span class="spacer"></span>
+            <div id="dm-mkdir-form" class="inline-form hidden">
+              <input id="dm-mkdir-name" class="field" placeholder="Tên thư mục mới">
+              <button id="dm-mkdir-ok" class="btn btn-primary btn-small">Tạo</button>
+              <button id="dm-mkdir-cancel" class="btn btn-small">Huỷ</button>
+            </div>
+            <button id="dm-mkdir" class="btn btn-small">Tạo thư mục</button>
+            <button id="dm-use-month" class="btn btn-small" title="Lưu thư mục đang mở làm thư mục tháng để upload">Dùng làm thư mục tháng</button>
+          </div>
+          <div class="dm-list-head"><span></span><span>Tên</span><span class="right">Dung lượng</span><span>Sửa đổi</span><span></span></div>
+          <div id="dm-list" class="dm-list"></div>
+          <div id="dm-empty" class="empty hidden"></div>
+        </div>
+      </section>
+
+      <!-- 05 · Tải về -->
+      <section class="page hidden" id="page-download">
+        <div class="card dl-form">
+          <input id="dl-link" class="field field-big" placeholder="Dán link file hoặc thư mục Google Drive (thợ freelance gửi)…">
+          <div class="dl-row">
+            <button id="dl-dest" class="btn"><span class="muted">Lưu vào:</span>&nbsp;<span id="dl-dest-name">Chọn thư mục…</span></button>
+            <input id="dl-name" class="field" placeholder="Tên thư mục lưu (khi tải cả thư mục)">
+            <span class="spacer"></span>
+            <button class="cta" id="dl-start">Tải về <span class="cta-arrow"><svg viewBox="0 0 20 20"><path d="M10 4.5v10m-4-4 4 4 4-4"/></svg></span></button>
+          </div>
+          <p class="note" id="dl-hint">File lớn được chia nhiều luồng tải song song, thư mục thì tải nhiều file cùng lúc. Tốc độ tối đa vẫn là tốc độ mạng của bạn.</p>
+        </div>
+        <div class="dl-head"><span class="muted-strong">Lượt tải</span><span class="spacer"></span><button id="dl-clear" class="link-btn">Xoá mục đã xong</button></div>
+        <div id="dl-list" class="dl-list"></div>
+      </section>
+
+      <!-- 06 · Nhật ký -->
+      <section class="page hidden" id="page-log">
+        <div class="dl-head"><span class="muted-strong">Hoạt động gần đây</span><span class="spacer"></span><button id="btn-clear-logs" class="link-btn">Xoá nhật ký</button></div>
+        <div id="tab-log" class="card log-card">
           <div id="log-container" class="log"><div class="empty">Chưa có hoạt động</div></div>
         </div>
-        <div id="tab-history" class="tab-body hidden">
-          <div id="history-list" class="history"></div>
+      </section>
+
+      <!-- 07 · Cài đặt -->
+      <section class="page hidden" id="page-settings">
+        <div class="settings-grid">
+          <div class="card pad-card">
+            <div class="group-label">Kết nối</div>
+            <div class="group">
+              <div class="row check-item" id="check-installed">
+                <div class="check-icon"><span class="spinner"></span></div>
+                <div class="row-text"><div class="check-title">rclone</div><div class="check-detail">Đang kiểm tra...</div></div>
+                <button id="btn-install-help" class="link-btn hidden">Hướng dẫn</button>
+              </div>
+              <div class="row check-item" id="check-remote">
+                <div class="check-icon"><span class="check-pending">○</span></div>
+                <div class="row-text"><div class="check-title">Google Drive</div><div class="check-detail">Chờ kiểm tra...</div></div>
+                <button id="btn-create-remote" class="btn btn-primary btn-small hidden">Kết nối</button>
+              </div>
+              <div class="row check-item" id="check-connection">
+                <div class="check-icon"><span class="check-pending">○</span></div>
+                <div class="row-text"><div class="check-title">Trạng thái Drive</div><div class="check-detail">Chờ kiểm tra...</div></div>
+                <button id="btn-reconnect" class="btn btn-primary btn-small hidden">Kết nối lại</button>
+              </div>
+              <div class="row check-item" id="check-photos">
+                <div class="check-icon"><span class="check-pending">○</span></div>
+                <div class="row-text"><div class="check-title">Google Photos</div><div class="check-detail">Chờ kiểm tra...</div></div>
+                <button id="btn-create-photos" class="btn btn-small hidden">Kết nối</button>
+              </div>
+            </div>
+            <div id="install-instructions" class="info hidden">
+              Cài rclone bằng Homebrew: <code>brew install rclone</code><br>
+              hoặc tải tại <a href="#" id="link-rclone">rclone.org/downloads</a>, rồi bấm “Kiểm tra lại”.
+            </div>
+            <div id="config-output-panel" class="hidden"><div id="config-output" class="console"></div></div>
+            <div class="sheet-actions">
+              <button id="btn-reconfigure" class="link-btn hidden">Đổi tài khoản Google…</button>
+              <span class="spacer"></span>
+              <button id="btn-recheck" class="btn">Kiểm tra lại</button>
+            </div>
+          </div>
+
+          <div class="card pad-card">
+            <div class="group-label">Tốc độ</div>
+            <div class="group">
+              <label class="row">
+                <span class="row-label">Số ảnh upload cùng lúc</span>
+                <select id="opt-concurrency" class="select-mini">
+                  <option value="4">4</option><option value="8">8</option><option value="12">12</option><option value="16">16</option><option value="24">24</option>
+                </select>
+              </label>
+              <label class="row">
+                <span class="row-label">Số file tải về cùng lúc</span>
+                <select id="opt-dl-transfers" class="select-mini">
+                  <option value="4">4</option><option value="8">8</option><option value="16">16</option>
+                </select>
+              </label>
+              <label class="row">
+                <span class="row-label">Số luồng cho mỗi file lớn</span>
+                <select id="opt-dl-streams" class="select-mini">
+                  <option value="4">4</option><option value="8">8</option><option value="16">16</option>
+                </select>
+              </label>
+            </div>
+            <p class="note pad">Mạng 1Gbps nên để 8–16. Mạng yếu hoặc hay rớt thì giảm xuống 4.</p>
+            <p class="note pad">Upload chậm? rclone mặc định dùng Client ID chung nên hay bị Google giới hạn. Nên <a href="#" id="link-client-id">tạo Client ID riêng</a> rồi bấm “Đổi tài khoản Google…”.</p>
+            <p class="note pad">Google giới hạn mỗi tài khoản tải lên khoảng 750GB/ngày. Khi chạm giới hạn, app tự tạm dừng và báo cho bạn.</p>
+          </div>
         </div>
       </section>
 
@@ -259,43 +476,6 @@
     <img id="viewer-img" class="viewer-img" alt="">
     <button id="viewer-next" class="viewer-nav next" aria-label="Ảnh sau">›</button>
     <div id="viewer-pos" class="viewer-pos"></div>
-  </div>
-
-  <!-- ═══ Kết nối Google Drive ═══ -->
-  <div id="setup-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="setup-title">
-    <div class="sheet">
-      <h2 id="setup-title">Google Drive</h2>
-      <p class="note">Snappy Drive dùng rclone để upload lên Google Drive.</p>
-      <div class="group">
-        <div class="row check-item" id="check-installed">
-          <div class="check-icon"><span class="spinner"></span></div>
-          <div class="row-text"><div class="check-title">rclone</div><div class="check-detail">Đang kiểm tra...</div></div>
-          <button id="btn-install-help" class="link-btn hidden">Hướng dẫn</button>
-        </div>
-        <div class="row check-item" id="check-remote">
-          <div class="check-icon"><span class="check-pending">○</span></div>
-          <div class="row-text"><div class="check-title">Tài khoản Google</div><div class="check-detail">Chờ kiểm tra...</div></div>
-          <button id="btn-create-remote" class="btn btn-blue btn-small hidden">Kết nối</button>
-        </div>
-        <div class="row check-item" id="check-connection">
-          <div class="check-icon"><span class="check-pending">○</span></div>
-          <div class="row-text"><div class="check-title">Kết nối</div><div class="check-detail">Chờ kiểm tra...</div></div>
-          <button id="btn-reconnect" class="btn btn-blue btn-small hidden">Kết nối lại</button>
-        </div>
-      </div>
-      <div id="install-instructions" class="info hidden">
-        Cài rclone bằng Homebrew: <code>brew install rclone</code><br>
-        hoặc tải tại <a href="#" id="link-rclone">rclone.org/downloads</a>, rồi bấm “Kiểm tra lại”.
-      </div>
-      <div id="config-output-panel" class="hidden"><div id="config-output" class="console"></div></div>
-      <div class="sheet-actions">
-        <button id="btn-reconfigure" class="link-btn hidden">Đổi tài khoản Google…</button>
-        <span class="spacer"></span>
-        <button id="btn-recheck" class="btn">Kiểm tra lại</button>
-        <button id="btn-continue" class="btn btn-blue" disabled>Xong</button>
-      </div>
-      <button id="btn-close-setup" class="sheet-close" aria-label="Đóng">✕</button>
-    </div>
   </div>
 
   <div id="toast" class="toast hidden"></div>
