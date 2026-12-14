@@ -8,7 +8,8 @@
 // Không phụ thuộc Electron để có thể test bằng Node thuần.
 // ═══════════════════════════════════════════
 
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
+const fs = require('fs');
 const { EventEmitter } = require('events');
 const net = require('net');
 const crypto = require('crypto');
@@ -34,15 +35,18 @@ class RcloneRC extends EventEmitter {
    *  env   biến môi trường cho tiến trình rclone
    *  flags cờ toàn cục truyền cho `rclone rcd` (VD --drive-chunk-size=32M)
    */
-  constructor({ bin = 'rclone', env = process.env, flags = [] } = {}) {
+  constructor({ bin = 'rclone', env = process.env, flags = [], pidFile = null } = {}) {
     super();
     this.bin = bin;
     this.env = env;
     this.flags = flags;
+    this.pidFile = pidFile; // ghi số tiến trình để lần mở sau dọn được nếu app bị tắt đột ngột
     this.child = null;
     this.ready = null;
     this.base = '';
     this.auth = '';
+    this.gen = 0;          // tăng mỗi lần chạy lại rcd: jobid cũ không còn giá trị
+    this.lostMs = 120000;  // mất liên lạc với rcd quá lâu → tắt hẳn để không có job chạy ngầm
   }
 
   get running() { return !!this.child; }
@@ -53,7 +57,24 @@ class RcloneRC extends EventEmitter {
     return this.ready;
   }
 
+  _clearPid() { if (this.pidFile) { try { fs.unlinkSync(this.pidFile); } catch { /* chưa có */ } } }
+
+  // App bị tắt đột ngột thì rclone nền vẫn chạy mãi → tìm lại và tắt
+  _killStale() {
+    if (!this.pidFile) return;
+    let pid = 0;
+    try { pid = parseInt(fs.readFileSync(this.pidFile, 'utf-8'), 10); } catch { return; }
+    this._clearPid();
+    if (!pid) return;
+    try {
+      const cmd = execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf-8' });
+      if (/\brclone\b.*\brcd\b.*--rc-addr=127\.0\.0\.1/.test(cmd)) process.kill(pid, 'SIGTERM');
+    } catch { /* tiến trình không còn */ }
+  }
+
   async _spawn() {
+    this.gen++;
+    this._killStale();
     const port = await freePort();
     const user = 'snappy';
     const pass = crypto.randomBytes(18).toString('hex');
@@ -63,14 +84,13 @@ class RcloneRC extends EventEmitter {
     const args = [
       'rcd',
       `--rc-addr=127.0.0.1:${port}`,
-      `--rc-user=${user}`,
-      `--rc-pass=${pass}`,
       '--rc-job-expire-duration=10m',
       '--log-level=NOTICE',
       ...this.flags,
     ];
-    const child = spawn(this.bin, args, { env: this.env, stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn(this.bin, args, { env: { ...this.env, RCLONE_RC_USER: user, RCLONE_RC_PASS: pass }, stdio: ['ignore', 'ignore', 'pipe'] });
     this.child = child;
+    if (this.pidFile && child.pid) { try { fs.writeFileSync(this.pidFile, String(child.pid)); } catch { /* skip */ } }
     let tail = '';
     child.stderr.on('data', (d) => { tail = (tail + d).slice(-4000); });
 
@@ -100,6 +120,7 @@ class RcloneRC extends EventEmitter {
     const child = this.child;
     this.child = null;
     this.ready = null;
+    if (child) this._clearPid();
     if (child) { try { child.kill('SIGTERM'); } catch { /* đã thoát */ } }
   }
 
@@ -131,11 +152,38 @@ class RcloneRC extends EventEmitter {
    * onJob(jobid) được gọi ngay khi có jobid để bên ngoài có thể huỷ bằng stopJob().
    */
   async runJob(method, params = {}, { onJob, pollMs = 500 } = {}) {
-    const { jobid } = await this.call(method, { ...params, _async: true });
+    await this.start();
+    const gen = this.gen;
+    let jobid;
+    try {
+      ({ jobid } = await this._post(method, { ...params, _async: true }, 60000));
+    } catch (e) {
+      // Không rõ job đã chạy hay chưa → tắt rcd, tránh job ngầm tạo file trùng khi thử lại
+      if (!e.status && this.gen === gen) this.stop();
+      throw e;
+    }
     if (onJob) onJob(jobid);
+    let wait = Math.min(120, pollMs);
+    let lostSince = 0;
     for (;;) {
-      await sleep(pollMs);
-      const st = await this.call('job/status', { jobid }, 15000);
+      await sleep(wait);
+      wait = Math.min(pollMs, wait * 1.5);
+      if (this.gen !== gen || !this.child) throw new Error('rclone đã khởi động lại giữa chừng');
+      let st;
+      try {
+        st = await this._post('job/status', { jobid }, 15000);
+        lostSince = 0;
+      } catch (e) {
+        if (e.status) throw e; // rcd còn sống và từ chối (VD job không tồn tại)
+        // Chỉ là hỏi tiến độ bị chậm: job vẫn đang chạy, KHÔNG được coi là lỗi (sẽ gửi trùng)
+        lostSince = lostSince || Date.now();
+        if (Date.now() - lostSince > this.lostMs) {
+          if (this.gen === gen) this.stop();
+          throw new Error('Mất kết nối với rclone');
+        }
+        wait = Math.min(1000, pollMs * 2);
+        continue;
+      }
       if (st.finished) {
         if (st.success) return st.output || {};
         throw new Error(st.error || 'job thất bại');
@@ -158,4 +206,31 @@ class RcloneRC extends EventEmitter {
 // Lỗi "không tìm thấy" từ rclone (file/thư mục/album chưa có)
 const isNotFound = (e) => /not found|doesn't exist|no such file|directory not found|object not found/i.test(e && e.message);
 
-module.exports = { RcloneRC, isNotFound };
+const msgOf = (e) => String((e && (e.stderr || e.message)) || e || '');
+// Gọi API quá dày (chờ rồi thử lại là được)
+const isRateLimit = (e) => /rateLimitExceeded|RATE_LIMIT_EXCEEDED|rate limit exceeded|quota exceeded for quota metric|too many requests|\b429\b/i.test(msgOf(e));
+// Hết hạn mức thật: 750GB/ngày, Drive đầy… (thử lại ngay cũng vô ích)
+const isQuota = (e) => !isRateLimit(e) && /uploadLimitExceeded|upload limit|storageQuotaExceeded|dailyLimitExceeded|quota.*exceeded|exceeded.*quota/i.test(msgOf(e));
+// Google khoá hẳn Client ID đang dùng (Client ID chung của rclone sẽ bị khoá trong năm 2026)
+const isClientGone = (e) => /deleted_client|disabled_client|unauthorized_client/i.test(msgOf(e));
+// Client ID riêng nhưng quên bật Google Drive API
+const isApiOff = (e) => /accessNotConfigured|SERVICE_DISABLED|has not been used in project/i.test(msgOf(e));
+const isAuth = (e) => isClientGone(e) || isApiOff(e) || /invalid_grant|invalid_client|empty token|couldn't fetch token|failed to refresh token|token (has )?expired|invalid credentials|\b401\b/i.test(msgOf(e));
+const isDiskFull = (e) => /no space left|ENOSPC|disk full/i.test(msgOf(e));
+const isNetwork = (e) => /timeout|timed out|aborted|fetch failed|no such host|connection (refused|reset)|network is unreachable|i\/o|EOF|ECONN/i.test(msgOf(e));
+
+/** Câu báo lỗi ngắn, dễ hiểu cho người dùng */
+function friendly(e) {
+  if (isRateLimit(e)) return 'Google đang giới hạn tốc độ (403)';
+  if (isQuota(e)) return 'Hết hạn mức Google (750GB/ngày, Drive đầy, hoặc file bị tải quá nhiều)';
+  if (isClientGone(e)) return 'Google đã khoá Client ID đang dùng — vào Cài đặt tạo Client ID riêng rồi đăng nhập lại';
+  if (isApiOff(e)) return 'Client ID này chưa bật Google API — vào Cài đặt, mở “Hướng dẫn từng bước” và làm lại bước 2';
+  if (isAuth(e)) return 'Đăng nhập Google chưa xong hoặc đã hết hạn — vào Cài đặt để kết nối lại';
+  if (isDiskFull(e)) return 'Ổ đĩa trên máy đã đầy';
+  if ((e && e.status === 404) || /file not found|\bnotFound\b/i.test(msgOf(e))) return 'Không tìm thấy trên Drive: link sai, đã bị xoá, hoặc chưa chia sẻ cho bạn';
+  if (/insufficientFilePermissions|insufficientPermissions|sufficient permissions|cannotDownload|appNotAuthorized/i.test(msgOf(e))) return 'Bạn không có quyền với mục này trên Drive';
+  if (/aborted due to timeout|fetch failed|^timeout|no such host|network is unreachable/i.test(msgOf(e))) return 'Mạng chậm hoặc mất kết nối';
+  return msgOf(e).trim().split('\n')[0].replace(/^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d \w+\s*:\s*/, '').slice(0, 220) || 'Lỗi không rõ';
+}
+
+module.exports = { RcloneRC, isNotFound, isRateLimit, isQuota, isAuth, isDiskFull, isNetwork, friendly };

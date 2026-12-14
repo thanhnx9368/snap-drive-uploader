@@ -1,6 +1,6 @@
 // ═══════════════════════════════════════════
 // Snappy Drive — Renderer
-// 7 trang: Chọn thư mục · Tải lên · Đã tải lên · Quản lí Drive · Tải về · Nhật ký · Cài đặt
+// Việc chính: Tải ảnh lên · Tải ảnh về. Còn lại: Buổi đã tải lên · Thư mục trên Drive · Hướng dẫn · Cài đặt · Nhật ký
 // ═══════════════════════════════════════════
 
 const $ = (sel) => document.querySelector(sel);
@@ -33,7 +33,7 @@ const MAX_MONTHS = 8;
 function escapeHtml(text) {
   const div = document.createElement('div');
   div.textContent = text == null ? '' : String(text);
-  return div.innerHTML;
+  return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const basename = (p) => p.replace(/\/+$/, '').split('/').pop();
@@ -90,6 +90,9 @@ const btnCreatePhotos = $('#btn-create-photos');
 const btnReconnect = $('#btn-reconnect');
 const btnReconfigure = $('#btn-reconfigure');
 const btnRecheck = $('#btn-recheck');
+const btnCancelAuth = $('#btn-cancel-auth');
+const btnClientId = $('#btn-client-id');
+const btnClientJson = $('#btn-client-json');
 const configOutputPanel = $('#config-output-panel');
 const configOutput = $('#config-output');
 const installInstructions = $('#install-instructions');
@@ -140,29 +143,37 @@ async function runSetupChecks({ openOnFail = false } = {}) {
     installInstructions.classList.remove('hidden');
     return fail('Chưa cài rclone');
   }
-  setCheckState(checkInstalled, 'pass', `Phiên bản ${r.version} · chạy một tiến trình nền`);
+  setCheckState(checkInstalled, 'pass', `Phiên bản ${r.version}`);
 
   photosOk = !!r.photosExists;
-  setCheckState(checkPhotos, photosOk ? 'pass' : 'fail', photosOk ? 'Đã kết nối (remote “gphotos”)' : 'Chưa kết nối — cần khi chọn chế độ PHOTOS');
+  renderResume();
+  setCheckState(checkPhotos, photosOk ? 'pass' : 'pending', photosOk ? 'Đã đăng nhập' : 'Chưa đăng nhập — cần khi chọn tải lên Google Photos');
   btnCreatePhotos.classList.toggle('hidden', photosOk);
 
+  const cidStatus = $('#client-id-status');
+  cidStatus.textContent = r.ownClientId ? '✓ Đang dùng làn riêng' : 'Đang dùng chung';
+  cidStatus.className = `chip ${r.ownClientId ? 'ok' : 'warn'}`;
+  $('#cid-card .cid-lead').classList.toggle('hidden', !!r.ownClientId);
+  sharedClient = !!r.remoteExists && !r.ownClientId;
+  renderSharedCard();
+
   if (!r.remoteExists) {
-    setCheckState(checkRemote, 'fail', 'Chưa kết nối tài khoản');
+    setCheckState(checkRemote, 'fail', r.errorDetail || 'Chưa kết nối tài khoản');
     btnCreateRemote.classList.remove('hidden');
     return fail('Chưa kết nối tài khoản Google');
   }
-  setCheckState(checkRemote, 'pass', 'Đã kết nối (remote “drive”)');
+  setCheckState(checkRemote, 'pass', 'Đã đăng nhập');
   if (!r.connectionOk) {
     setCheckState(checkConnection, 'fail', r.errorDetail || 'Kết nối thất bại');
     btnReconnect.classList.remove('hidden');
-    return fail('Mất kết nối Google Drive');
+    return fail(r.authFailed ? 'Google Drive cần đăng nhập lại' : 'Chưa kết nối được Google Drive');
   }
   const q = r.quota || {};
   const quotaText = q.used != null ? (q.total ? `Đã dùng ${formatSize(q.used)} / ${formatSize(q.total)}` : `Đã dùng ${formatSize(q.used)}`) : 'Hoạt động tốt';
-  setCheckState(checkConnection, 'pass', quotaText);
+  setCheckState(checkConnection, 'pass', r.warning || quotaText);
   btnRecheck.disabled = false;
   btnReconfigure.classList.remove('hidden');
-  setAccount('ok', q.total ? `${formatSize(q.used)} / ${formatSize(q.total)}` : 'Đã đăng nhập', 'Google Drive');
+  setAccount(r.warning ? 'warn' : 'ok', r.warning ? 'Google đang chậm' : q.total ? `${formatSize(q.used)} / ${formatSize(q.total)}` : 'Đã đăng nhập', 'Google Drive');
   setSetupOk(true);
 }
 
@@ -175,66 +186,122 @@ async function runSetupAction(btn, busyLabel, intro, fn) {
   btn.innerHTML = `<span class="spinner${btn.classList.contains('btn-primary') ? ' light' : ''}"></span> ${busyLabel}`;
   configOutput.textContent = intro;
   configOutputPanel.classList.remove('hidden');
+  btnCancelAuth.classList.remove('hidden');
+  configOutputPanel.scrollIntoView({ block: 'nearest' });
   const result = await fn();
+  btnCancelAuth.classList.add('hidden');
   appendConfigOutput(result.success ? '\n✓ ' + result.message : '\n✕ ' + result.message);
   btn.disabled = false;
   btn.innerHTML = label;
   if (result.success) { await sleep(800); runSetupChecks(); }
+  return result.success;
 }
 btnCreateRemote.addEventListener('click', () => runSetupAction(btnCreateRemote, 'Đang mở...', 'Trình duyệt sẽ mở để đăng nhập Google...\n', window.api.createDriveRemote));
 btnCreatePhotos.addEventListener('click', () => runSetupAction(btnCreatePhotos, 'Đang mở...', 'Trình duyệt sẽ mở để cho phép truy cập Google Photos...\n', window.api.createPhotosRemote));
 btnReconnect.addEventListener('click', () => runSetupAction(btnReconnect, 'Đang mở...', 'Trình duyệt sẽ mở để đăng nhập lại Google...\n', window.api.reconnectDriveRemote));
-btnReconfigure.addEventListener('click', () => runSetupAction(btnReconfigure, 'Đang mở...', 'Đang xoá cấu hình cũ, trình duyệt sẽ mở để đăng nhập tài khoản mới...\n', window.api.reconfigureDriveRemote));
+btnReconfigure.addEventListener('click', () => runSetupAction(btnReconfigure, 'Đang mở...', 'Trình duyệt sẽ mở để đăng nhập tài khoản mới (kết nối cũ chỉ bị thay khi đăng nhập xong)...\n', window.api.reconfigureDriveRemote));
+btnCancelAuth.addEventListener('click', () => window.api.cancelAuth());
+btnClientId.addEventListener('click', async () => {
+  const id = $('#client-id').value.trim();
+  const secret = $('#client-secret').value.trim();
+  if (!id || !secret) { toast('Dán cả Client ID và Client Secret'); return; }
+  useClientId(id, secret, btnClientId);
+});
+btnClientJson.addEventListener('click', async () => {
+  const r = await window.api.pickClientJson();
+  if (r.cancelled) return;
+  if (!r.success) { toast(r.message, 5000); return; }
+  useClientId(r.id, r.secret, btnClientJson);
+});
+async function useClientId(id, secret, btn) {
+  const ok = await runSetupAction(btn, 'Đang mở...', 'Trình duyệt sẽ mở để đăng nhập. Thấy “Google chưa xác minh ứng dụng này” thì bấm Nâng cao → Đi tới Snappy Drive → Cho phép.\n', () => window.api.setClientId(id, secret));
+  if (ok) { $('#client-id').value = ''; $('#client-secret').value = ''; $('#cid-details').open = false; toast('Xong! App đã có làn riêng tới Google', 4000); }
+}
+$$('[data-url]').forEach((b) => b.addEventListener('click', () => window.api.openUrl(b.dataset.url)));
+window.addEventListener('online', () => { if (!setupOk) runSetupChecks(); });
 btnInstallHelp.addEventListener('click', () => installInstructions.classList.toggle('hidden'));
 $('#link-rclone').addEventListener('click', (e) => { e.preventDefault(); window.api.openUrl('https://rclone.org/downloads/'); });
-$('#link-client-id').addEventListener('click', (e) => { e.preventDefault(); window.api.openUrl('https://rclone.org/drive/#making-your-own-client-id'); });
 btnRecheck.addEventListener('click', () => runSetupChecks());
 $('#btn-open-setup').addEventListener('click', openSetup);
 $('#account').addEventListener('click', openSetup);
 
 // Tốc độ
-const speedSettings = () => ({ concurrency: 8, dlTransfers: 8, dlStreams: 8, ...(settings.speed || {}) });
+const speedSettings = () => ({ concurrency: 8, dlTransfers: 8, ...(settings.speed || {}) });
 function applySpeed() {
   const sp = speedSettings();
   $('#opt-concurrency').value = String(sp.concurrency);
   $('#opt-dl-transfers').value = String(sp.dlTransfers);
-  $('#opt-dl-streams').value = String(sp.dlStreams);
 }
-for (const [id, key] of [['#opt-concurrency', 'concurrency'], ['#opt-dl-transfers', 'dlTransfers'], ['#opt-dl-streams', 'dlStreams']]) {
+for (const [id, key] of [['#opt-concurrency', 'concurrency'], ['#opt-dl-transfers', 'dlTransfers']]) {
   $(id).addEventListener('change', () => { saveSettings({ speed: { ...speedSettings(), [key]: parseInt($(id).value, 10) } }); toast('Đã lưu — áp dụng cho lượt tiếp theo'); });
 }
 
 // ═══════════════════════════════════════════
-// Trang + tiêu đề + chế độ PHOTOS / DRIVE
+// Trang + tiêu đề + tải lên Google Photos / DRIVE
 // ═══════════════════════════════════════════
+// Màu nền
+function applyTheme() {
+  const t = settings.theme === 'dark' || settings.theme === 'system' ? settings.theme : 'light'; // mặc định sáng
+  $$('#theme-toggle .seg').forEach((b) => b.classList.toggle('active', b.dataset.theme === t));
+}
+$$('#theme-toggle .seg').forEach((b) => b.addEventListener('click', () => { saveSettings({ theme: b.dataset.theme }); applyTheme(); }));
+
 const PAGES = {
-  browse: { num: '01', eyebrow: 'BƯỚC 1 · CHỌN ẢNH', title: 'Chọn thư mục ảnh', sub: 'Bấm đúp để mở thư mục, hoặc kéo thả thư mục từ Finder vào đây.' },
-  upload: { num: '02', eyebrow: 'BƯỚC 2 · TẢI LÊN', title: 'Tải ảnh lên', sub: 'Ảnh export xong đến đâu được đẩy lên đến đó — nhiều ảnh cùng lúc.' },
-  history: { num: '03', eyebrow: 'LỊCH SỬ', title: 'Đã tải lên', sub: 'Các buổi upload gần đây · copy link cho khách hoặc upload tiếp.' },
-  drive: { num: '04', eyebrow: 'GOOGLE DRIVE', title: 'Quản lí Google Drive', sub: 'Duyệt thư mục, tạo thư mục tháng, chia sẻ link và tải về.' },
-  download: { num: '05', eyebrow: 'TẢI VỀ', title: 'Tải về từ Drive', sub: 'Dán link file hoặc thư mục — tải nhiều luồng song song.' },
-  log: { num: '06', eyebrow: 'NHẬT KÝ', title: 'Nhật ký', sub: 'Chi tiết từng ảnh, lỗi và lần thử lại.' },
-  settings: { num: '07', eyebrow: 'CÀI ĐẶT', title: 'Cài đặt', sub: 'Kết nối Google Drive / Google Photos và tốc độ.' },
+  upload: { title: 'Tải ảnh lên', sub: 'Chọn thư mục ảnh, chọn nơi lưu, rồi bấm Bắt đầu. Ảnh export xong đến đâu lên Drive đến đó.' },
+  browse: { title: 'Chọn thư mục ảnh', sub: 'Bấm đúp để mở thư mục, rồi bấm “Tải lên thư mục này”.', nav: 'upload' },
+  download: { title: 'Tải ảnh về', sub: 'Dán link Google Drive người khác gửi để tải về máy.' },
+  filter: { title: 'Lọc ảnh khách chọn', sub: 'Dán mã ảnh khách gửi, app chép đúng những ảnh đó ra thư mục Lọc.' },
+  history: { title: 'Buổi đã tải lên', sub: 'Lấy lại link gửi khách hoặc tải tiếp buổi còn dở.' },
+  drive: { title: 'Thư mục trên Drive', sub: 'Xem, tạo thư mục, chia sẻ và tải về.' },
+  guide: { title: 'Hướng dẫn', sub: 'App làm gì và dùng thế nào.' },
+  settings: { title: 'Cài đặt', sub: 'Đăng nhập Google và tốc độ.' },
+  log: { title: 'Nhật ký', sub: 'Chi tiết từng ảnh, chỉ cần xem khi có lỗi.' },
 };
-let currentPage = 'browse';
+let currentPage = 'upload';
 const pageEnter = {};
 
 function go(page) {
   if (!PAGES[page]) return;
   currentPage = page;
   const p = PAGES[page];
-  $('#page-num').textContent = p.num;
-  $('#page-eyebrow').textContent = p.eyebrow;
   $('#page-title').textContent = p.title;
   $('#page-sub').textContent = p.sub;
-  $$('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.page === page));
+  $$('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.page === (p.nav || page)));
   for (const k of Object.keys(PAGES)) $(`#page-${k}`).classList.toggle('hidden', k !== page);
   if (pageEnter[page]) pageEnter[page]();
+  if (typeof renderPageRefresh === 'function') renderPageRefresh();
 }
+window.api.onMenuGo((page) => (page === 'open-folder' ? chooseFolder() : page === 'refresh' ? refreshPage() : go(page)));
+
+// ─── Làm mới trang đang xem (nút ↻ ở góc phải tiêu đề, hoặc ⌘R) ───
+// Trang "Chọn thư mục ảnh" và "Thư mục trên Drive" đã có nút làm mới riêng trên thanh công cụ.
+const pageRefresh = {
+  upload: async () => { if (selectedFolder) await refreshFolderInfo(); await renderRecent(); },
+  browse: () => $('#br-refresh').click(),
+  drive: () => $('#dm-refresh').click(),
+  download: async () => renderDownloads(await window.api.downloadList()),
+  filter: async () => { if (fltIsDrive()) await fltPreview({ refresh: true }); else { flt.photos = null; flt.gridFor = ''; await fltRefresh(); } },
+  history: async () => { const s = await window.api.getSettings(); settings.history = s.history; renderHistory(settings.history); },
+  settings: async () => { await Promise.all([runSetupChecks(), window.api.tgStatus().then(renderTg)]); },
+};
+const OWN_REFRESH = new Set(['browse', 'drive']);
+function renderPageRefresh() {
+  $('#page-refresh').classList.toggle('hidden', !pageRefresh[currentPage] || OWN_REFRESH.has(currentPage));
+}
+async function refreshPage() {
+  const fn = pageRefresh[currentPage];
+  if (!fn) return;
+  const btn = OWN_REFRESH.has(currentPage) ? null : $('#page-refresh');
+  if (btn) { btn.classList.remove('spin'); void btn.offsetWidth; btn.classList.add('spin'); }
+  try { await fn(); } catch (e) { toast(`Không làm mới được: ${e.message || e}`); }
+}
+$('#page-refresh').addEventListener('click', refreshPage);
+renderPageRefresh();
 $$('.nav-item').forEach((b) => b.addEventListener('click', () => go(b.dataset.page)));
+$$('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
 
 function setTarget(t, { persist = true } = {}) {
-  if (isRunning) { toast('Đang upload — dừng trước khi đổi nơi lưu'); return; }
+  if (isRunning) { toast('Đang tải lên — dừng trước khi đổi nơi lưu'); return; }
   target = t === 'photos' ? 'photos' : 'drive';
   $$('.target-toggle .pill').forEach((b) => { b.classList.toggle('active', b.dataset.target === target); b.setAttribute('aria-checked', String(b.dataset.target === target)); });
   $('#dest-drive').classList.toggle('hidden', target !== 'drive');
@@ -270,6 +337,7 @@ async function setFolder(folderPath, { quiet = false } = {}) {
   if (!destNameTouched) destNameInput.value = stripLeadingDate(basename(folderPath));
   saveSettings({ lastFolder: folderPath });
   await refreshFolderInfo();
+  renderRecent();
   if (!dateTouched) await loadShootDate();
   refresh();
   return true;
@@ -290,6 +358,8 @@ function clearFolder() {
   dropHero.classList.remove('hidden');
   saveSettings({ lastFolder: null });
   refresh();
+  renderRecent();
+  renderResume();
 }
 
 async function chooseFolder() {
@@ -299,14 +369,27 @@ async function chooseFolder() {
 }
 
 // Khi chưa chạy: đọc danh sách ảnh + trạng thái từ log của folder
+// Nơi lưu đang chọn → app chỉ báo "đã lên" đúng với nơi đó
+function destHint() {
+  if (target === 'photos') return { target: 'photos', albumName: albumName() };
+  const m = currentMonth();
+  if (!m) return {};
+  return directModeCheckbox.checked ? { folderId: m.id } : { parentId: m.id, name: clientFolderName() };
+}
+let folderInfoSeq = 0;
+let lastDestHint = '';
+let destHintTimer = null;
+
 async function refreshFolderInfo() {
   if (!selectedFolder || isRunning || hasStopped) return;
-  const list = await window.api.listFolder(selectedFolder, getStartFromName());
+  const seq = ++folderInfoSeq;
+  const list = await window.api.listFolder(selectedFolder, getStartFromName(), destHint());
+  if (seq !== folderInfoSeq || isRunning || hasStopped) return;
   renderFiles(list);
   const done = list.filter((f) => f.status === 'done').length;
   $('#folder-meta').textContent = list.length === 0
     ? 'Folder đang trống — ảnh export vào sẽ tự hiện ở đây'
-    : done ? `${list.length} ảnh · ${done} đã có trên ${DEST()}` : `${list.length} ảnh · chưa upload`;
+    : done ? `${list.length} ảnh · ${done} đã có trên ${DEST()}` : `${list.length} ảnh · chưa tải lên`;
   renderIdleProgress(done, list.length);
 }
 setInterval(() => { if (!document.hidden) refreshFolderInfo(); }, 4000);
@@ -315,6 +398,54 @@ dropHero.addEventListener('click', chooseFolder);
 dropHero.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chooseFolder(); } });
 $('#btn-choose-folder').addEventListener('click', (e) => { e.stopPropagation(); chooseFolder(); });
 $('#btn-go-browse').addEventListener('click', (e) => { e.stopPropagation(); go('browse'); });
+
+// Thư mục gần đây
+async function renderRecent() {
+  const ok = [];
+  for (const p of [...new Set((settings.history || []).map((h) => h.folderPath))]) {
+    if (ok.length < 4 && p !== selectedFolder && (await window.api.validateFolder(p))) ok.push(p);
+  }
+  $('#recent').classList.toggle('hidden', !ok.length);
+  $('#recent-list').replaceChildren(...ok.map((p) => {
+    const b = Object.assign(document.createElement('button'), { className: 'btn btn-small', title: p });
+    b.append(Object.assign(document.createElement('span'), { textContent: basename(p) }));
+    b.addEventListener('click', (e) => { e.stopPropagation(); setFolder(p); });
+    return b;
+  }));
+}
+
+// Nhắc tạo Client ID riêng (Client ID chung của rclone sắp bị khoá)
+let sharedClient = false;
+let sharedSkipped = false;
+function renderSharedCard() { $('#shared-card').classList.toggle('hidden', !sharedClient || sharedSkipped || isRunning); }
+function openClientIdGuide() { go('settings'); $('#cid-details').open = true; $('#cid-card').scrollIntoView({ behavior: 'smooth' }); }
+$('#btn-shared-skip').addEventListener('click', () => { sharedSkipped = true; renderSharedCard(); });
+$('#btn-shared-go').addEventListener('click', openClientIdGuide);
+
+// Nhắc buổi gần đây còn dở dang
+let resumeEntry = null;
+async function renderResume() {
+  let found = null;
+  if (!isRunning && !hasStopped) {
+    const seen = new Set();
+    for (const h of settings.history || []) {
+      if (seen.has(h.folderPath)) continue; // chỉ xét lần chạy mới nhất của mỗi thư mục
+      seen.add(h.folderPath);
+      const left = (h.total || 0) - (h.onDrive || 0);
+      if (!h.endedAt || h.completedAt || left <= 0 || h.id === settings.dismissedResume) continue;
+      if (Date.now() - new Date(h.startedAt).getTime() > 14 * 86400000) break;
+      if (h.target === 'photos' && !photosOk) continue;
+      if (await window.api.validateFolder(h.folderPath)) { found = h; break; }
+    }
+  }
+  resumeEntry = found;
+  $('#resume-card').classList.toggle('hidden', !found);
+  if (!found) return;
+  $('#resume-title').textContent = `Buổi “${basename(found.folderPath)}” còn ${found.total - found.onDrive} ảnh chưa lên`;
+  $('#resume-sub').textContent = `${formatDate(found.startedAt)} · ${found.driveName || 'Google Drive'}`;
+}
+$('#btn-resume-skip').addEventListener('click', () => { if (resumeEntry) saveSettings({ dismissedResume: resumeEntry.id }); renderResume(); });
+$('#btn-resume-go').addEventListener('click', () => { if (resumeEntry) resumeSession(resumeEntry); });
 $('#btn-change-folder').addEventListener('click', chooseFolder);
 
 let dragDepth = 0;
@@ -335,6 +466,7 @@ document.addEventListener('drop', (e) => {
   dropHero.classList.remove('dragover');
   dragOverlay.classList.add('hidden');
   const file = e.dataTransfer.files[0];
+  if (file && currentPage === 'filter') { fltDrop(window.api.getPathForFile(file)); return; }
   if (file && !isRunning) setFolder(window.api.getPathForFile(file)).then((ok) => { if (ok) go('upload'); });
 });
 
@@ -444,29 +576,75 @@ function clientFolderName() {
   return p && name ? `${p.d}/${p.m} ${name}` : null;
 }
 
+const MONTH_RE = /(?:^|[^a-zà-ỹ])(?:t|th|thg|tháng|thang)\s*\.?\s*0?(\d{1,2})(?!\d)/i; // T11, Tháng 11, T11/2026
+
 function monthMismatch() {
   const m = currentMonth();
   const p = parseIso(shootDateInput.value);
   if (target !== 'drive' || !m || !p || directModeCheckbox.checked) return null;
-  const mm = /T\s*(\d{1,2})\b/i.exec(m.name);
-  if (!mm || Number(mm[1]) === Number(p.m)) return null;
+  const mm = MONTH_RE.exec(m.name);
+  const my = /(20\d{2})/.exec(m.name);
+  if (!mm || (Number(mm[1]) === Number(p.m) && (!my || my[1] === p.y))) return null;
   const better = months().find((x) => {
-    const t = /T\s*(\d{1,2})\b/i.exec(x.name);
+    const t = MONTH_RE.exec(x.name);
     const y = /(20\d{2})/.exec(x.name);
     return t && Number(t[1]) === Number(p.m) && (!y || y[1] === p.y);
   });
-  return { shootMonth: Number(p.m), better };
+  return { y: Number(p.y), m: Number(p.m), better };
 }
 
+// App tự tìm thư mục của tháng chụp, nằm cạnh thư mục tháng đang dùng (VD 2026 › T11 → 2026 › T12)
+const monthLookup = new Map(); // "id|2026-12" -> 'pending' | null | { found, id, name, path }
+async function lookupMonth(key, cur, w) {
+  monthLookup.set(key, 'pending');
+  const r = await window.api.monthFolder(cur.id, w.y, w.m, false);
+  if (r.success) monthLookup.set(key, r.result || null); else { monthLookup.set(key, null); setTimeout(() => monthLookup.delete(key), 60000); }
+  renderMonthWarning();
+}
+function useMonth(id, name, year) {
+  const label = /20\d{2}/.test(name) ? name : `${name}/${year}`;
+  const list = [{ id, name: label }, ...months().filter((m) => m.id !== id)].slice(0, MAX_MONTHS);
+  saveSettings({ monthFolders: list, currentMonthId: id });
+  renderMonths();
+  toast(`Đang lưu vào ${label}`);
+}
+
+let monthWarnKey = '';
 function renderMonthWarning() {
   const box = $('#month-warning');
   const w = monthMismatch();
-  if (!w) { box.classList.add('hidden'); return; }
-  box.innerHTML = `Ảnh chụp tháng ${w.shootMonth} nhưng đang chọn <b>${escapeHtml(currentMonth().name)}</b>. `
-    + (w.better ? `<button class="link-btn" id="btn-switch-month">Chuyển sang ${escapeHtml(w.better.name)}</button>` : 'Bấm “Thêm” để lưu thư mục tháng đúng.');
+  if (!w) { box.classList.add('hidden'); monthWarnKey = ''; return; }
+  const cur = currentMonth();
+  const key = `${cur.id}|${w.y}-${w.m}`;
+  if (!w.better && setupOk && !monthLookup.has(key)) lookupMonth(key, cur, w);
+  const hit = w.better ? null : monthLookup.get(key);
+
+  let text = 'Bấm “Thêm” để dán link thư mục đúng tháng.';
+  let label = '';
+  if (w.better) { text = ''; label = `Chuyển sang ${w.better.name}`; }
+  else if (hit === 'pending') text = 'Đang tìm thư mục đúng tháng trên Drive…';
+  else if (hit && hit.found) { text = ''; label = `Dùng ${hit.path}`; }
+  else if (hit) { text = `Trên Drive chưa có thư mục ${hit.path}.`; label = `Tạo ${hit.name} và dùng`; }
+
   box.classList.remove('hidden');
-  const sw = $('#btn-switch-month');
-  if (sw) sw.addEventListener('click', () => { saveSettings({ currentMonthId: w.better.id }); renderMonths(); });
+  const state = `${key}|${text}|${label}`;
+  if (state === monthWarnKey) return; // không vẽ lại khi không đổi, để nút bấm không bị mất
+  monthWarnKey = state;
+  box.innerHTML = `Ảnh chụp tháng ${w.m}/${w.y} nhưng đang chọn <b>${escapeHtml(cur.name)}</b>. ${escapeHtml(text)}`;
+  if (!label) return;
+  const b = Object.assign(document.createElement('button'), { className: 'btn btn-small', textContent: label });
+  b.addEventListener('click', async () => {
+    if (w.better) { saveSettings({ currentMonthId: w.better.id }); renderMonths(); return; }
+    if (hit.found) { useMonth(hit.id, hit.name, w.y); return; }
+    b.disabled = true;
+    b.textContent = 'Đang tạo…';
+    const r = await window.api.monthFolder(cur.id, w.y, w.m, true);
+    monthLookup.delete(key);
+    monthWarnKey = '';
+    if (r.success && r.result && r.result.found) useMonth(r.result.id, r.result.name, w.y);
+    else { toast(r.message || 'Không tạo được thư mục', 4500); renderMonthWarning(); }
+  });
+  box.append(document.createElement('br'), b);
 }
 
 function renderPathPreview() {
@@ -480,7 +658,7 @@ function renderPathPreview() {
   const m = currentMonth();
   if (!m) { el.classList.add('hidden'); return; }
   if (directModeCheckbox.checked) {
-    el.innerHTML = `Upload thẳng vào <b>${escapeHtml(m.name)}</b>`;
+    el.innerHTML = `Lưu thẳng vào <b>${escapeHtml(m.name)}</b>`;
   } else {
     const client = clientFolderName();
     if (!client) { el.classList.add('hidden'); return; }
@@ -533,15 +711,15 @@ const startHint = $('#start-hint');
 
 function missingReason() {
   if (!setupOk) return 'Cần kết nối Google Drive (mục Cài đặt)';
-  if (!selectedFolder) return 'Kéo thả hoặc chọn folder ảnh';
+  if (!selectedFolder) return 'Bước 1: chọn thư mục ảnh (ô bên trái)';
   if (target === 'photos') {
     if (!photosOk) return 'Cần kết nối Google Photos (mục Cài đặt)';
     if (!albumName()) return 'Nhập tên album hoặc ngày chụp + tên khách';
     return '';
   }
-  if (!currentMonth()) return 'Dán link thư mục tháng trên Drive';
-  if (!directModeCheckbox.checked && !parseIso(shootDateInput.value)) return 'Chọn ngày chụp';
-  if (!directModeCheckbox.checked && !cleanSegment(destNameInput.value)) return 'Nhập tên khách';
+  if (!currentMonth()) return 'Bước 2: dán link thư mục tháng trên Drive';
+  if (!directModeCheckbox.checked && !parseIso(shootDateInput.value)) return 'Bước 3: chọn ngày chụp';
+  if (!directModeCheckbox.checked && !cleanSegment(destNameInput.value)) return 'Bước 3: nhập tên khách';
   return '';
 }
 
@@ -549,7 +727,11 @@ function refresh() {
   $('#client-group').classList.toggle('hidden', target === 'drive' && directModeCheckbox.checked);
   renderMonthWarning();
   renderPathPreview();
+  $('#step-2').classList.toggle('done', target === 'photos' ? photosOk && !!albumName() : !!currentMonth());
+  $('#step-3').classList.toggle('done', !!clientFolderName());
   if (isRunning) return;
+  const hint = JSON.stringify(destHint());
+  if (hint !== lastDestHint) { lastDestHint = hint; clearTimeout(destHintTimer); destHintTimer = setTimeout(refreshFolderInfo, 250); }
   const reason = missingReason();
   btnStart.disabled = !!reason;
   startHint.textContent = reason;
@@ -632,7 +814,7 @@ btnStart.addEventListener('click', async () => {
 });
 
 btnPause.addEventListener('click', () => (lastPhase === 'paused' ? window.api.resumeUpload() : window.api.pauseUpload()));
-btnCheck.addEventListener('click', () => { window.api.uploadNow(); toast('Đang thử lại và đối chiếu với Drive'); });
+btnCheck.addEventListener('click', () => { window.api.uploadNow(); toast('Đang thử lại và đối chiếu với nơi lưu'); });
 btnStop.addEventListener('click', () => (lastPhase === 'stopping' ? window.api.cancelUpload() : window.api.stopMonitoring()));
 
 $('#btn-new-session').addEventListener('click', () => {
@@ -666,6 +848,7 @@ function renderRunSummary(config) {
 
 function setRunningState(running) {
   isRunning = running;
+  renderSharedCard();
   const showSummary = running || hasStopped;
   $('#form-view').classList.toggle('hidden', showSummary);
   $('#run-view').classList.toggle('hidden', !showSummary);
@@ -681,6 +864,9 @@ function setRunningState(running) {
     setPhase(lastPhase);
     $('#hero-eta').textContent = '';
     $('#hero-speed').textContent = '';
+    renderNotice(null);
+    renderResume();
+    renderSharedCard();
     if (hasStopped && driveLink) $('#done-actions').classList.remove('hidden');
     if (!hasStopped) refreshFolderInfo();
     refresh();
@@ -691,11 +877,11 @@ function setRunningState(running) {
 // Tiến độ
 // ═══════════════════════════════════════════
 const PHASE = {
-  idle: { pill: 'Sẵn sàng', label: 'Chưa upload' },
+  idle: { pill: 'Sẵn sàng', label: 'Chưa tải lên' },
   waiting: { pill: 'Chờ ảnh mới', label: 'Đang chờ ảnh mới', sub: 'Đang chờ Lightroom export thêm ảnh' },
-  uploading: { pill: 'Đang upload', label: 'Đang upload', sub: 'Đang tải ảnh lên Google Drive' },
-  verifying: { pill: 'Đang kiểm tra', label: 'Đang đối chiếu', sub: 'Không còn ảnh mới — đang kiểm tra lại với Drive' },
-  paused: { pill: 'Tạm dừng', label: 'Tạm dừng', sub: 'Bấm “Tiếp tục” để upload tiếp' },
+  uploading: { pill: 'Đang tải lên', label: 'Đang tải lên', sub: 'Đang tải ảnh lên' },
+  verifying: { pill: 'Đang kiểm tra', label: 'Đang đối chiếu', sub: 'Không còn ảnh mới — đang kiểm tra lại với nơi lưu' },
+  paused: { pill: 'Tạm dừng', label: 'Tạm dừng', sub: 'Bấm “Tiếp tục” để tải tiếp' },
   done: { pill: 'Hoàn tất', label: 'Hoàn tất', sub: 'Tất cả ảnh đã có ở nơi lưu' },
   stopping: { pill: 'Đang dừng', label: 'Đang dừng', sub: 'Chờ ảnh đang upload chạy xong' },
   stopped: { pill: 'Đã dừng', label: 'Đã dừng', sub: 'Đã dừng theo dõi folder' },
@@ -720,18 +906,42 @@ function setProgress(done, target) {
 function renderIdleProgress(done, total) {
   if (isRunning || hasStopped) return;
   setPhase('idle');
-  $('#hero-label').textContent = total && done === total ? `Đã có trên ${DEST()}` : done ? 'Đã upload một phần' : 'Chưa upload';
+  $('#hero-label').textContent = total && done === total ? `Đã có trên ${DEST()}` : done ? 'Đã tải lên một phần' : 'Chưa tải lên';
   setProgress(done, total);
   $('#chips').innerHTML = '';
   $('#done-actions').classList.add('hidden');
   $('#hero-sub').textContent = total === 0
-    ? 'Có thể bấm Bắt đầu trước — ảnh export ra sẽ tự upload'
-    : done === total ? `Tất cả ảnh hiện có đã lên ${DEST()}` : `${total - done} ảnh chưa upload`;
+    ? 'Có thể bấm Bắt đầu trước — ảnh export ra sẽ tự tải lên'
+    : done === total ? `Tất cả ảnh hiện có đã lên ${DEST()}` : `${total - done} ảnh chưa tải lên`;
+}
+
+// Dòng báo nổi bật: vì sao bị dừng / chậm, và bấm vào đâu để xử lý
+let noticeAct = null;
+$('#btn-notice').addEventListener('click', () => { if (noticeAct) noticeAct(); });
+function renderNotice(s) {
+  let text = '';
+  let label = '';
+  noticeAct = null;
+  if (s && s.blocked) {
+    text = `Đã tạm dừng: ${s.blocked.message}.`;
+    if (s.blocked.reason === 'auth') { label = 'Đăng nhập lại'; noticeAct = () => go('settings'); }
+  } else if (s && s.folderMissing) {
+    text = 'Không thấy thư mục ảnh. Cắm lại ổ cứng, app sẽ tự chạy tiếp.';
+  } else if (s && s.throttled) {
+    text = 'Google đang giới hạn tốc độ nên chậm hơn bình thường. App vẫn tự thử lại.';
+    label = 'Cách khắc phục';
+    noticeAct = openClientIdGuide;
+  }
+  $('#notice').classList.toggle('hidden', !text);
+  $('#notice-text').textContent = text;
+  $('#btn-notice').textContent = label;
+  $('#btn-notice').classList.toggle('hidden', !label);
 }
 
 function renderStats(s) {
   driveLink = s.link || driveLink;
   if (!isRunning) return;
+  renderNotice(s);
   lastPhase = s.phase;
   setPhase(s.phase);
   setProgress(s.cumulativeUploaded, s.target || s.total);
@@ -739,7 +949,9 @@ function renderStats(s) {
 
   let sub = (PHASE[s.phase] || {}).sub || '';
   if (s.phase === 'waiting' && s.total === 0) sub = 'Chờ ảnh đầu tiên từ Lightroom…';
-  if (s.phase === 'done' && s.expected > s.total) sub = `Đã lên đủ ${s.total} ảnh hiện có (dự kiến ${s.expected})`;
+  if (s.phase === 'waiting' && s.expected > s.total && s.total) sub = `Đã có ${s.total}/${s.expected} ảnh dự kiến — đang chờ export thêm`;
+  if (s.phase === 'done' && s.failed) sub = `Còn ${s.failed} ảnh lỗi — bấm “Kiểm tra” để thử lại`;
+  else if (s.phase === 'done' && s.expected > s.total) sub = `Đã lên đủ ${s.total} ảnh hiện có (dự kiến ${s.expected})`;
   if (s.sessionUploaded) sub += ` · lần này ${s.sessionUploaded} ảnh`;
   $('#hero-sub').textContent = sub;
   $('#hero-eta').textContent = s.phase === 'uploading' ? formatEta(s.etaSec) : '';
@@ -758,7 +970,7 @@ function renderStats(s) {
 
   btnPause.textContent = s.phase === 'paused' ? 'Tiếp tục' : 'Tạm dừng';
   btnPause.disabled = s.phase === 'stopping';
-  btnCheck.disabled = s.phase === 'stopping';
+  btnCheck.disabled = s.phase === 'stopping' || s.phase === 'paused';
   btnStop.textContent = s.phase === 'stopping' ? 'Huỷ ngay' : s.phase === 'done' ? 'Kết thúc' : 'Dừng';
   btnStop.className = `btn btn-large ${s.phase === 'done' ? 'btn-blue' : 'btn-quiet-red'}`;
 }
@@ -768,6 +980,7 @@ function renderDone(summary) {
   if (summary) driveLink = summary.link;
   const photos = (lastConfig && lastConfig.target) === 'photos';
   $('#btn-copy-link').classList.toggle('hidden', photos);
+  $('#btn-album').classList.toggle('hidden', photos);
   $('#btn-open-drive').textContent = photos ? 'Mở Google Photos' : 'Mở trên Drive';
   $('#done-note').textContent = photos ? 'Chia sẻ album ngay trong Google Photos' : 'Link xem công khai — khách mở không cần đăng nhập';
 }
@@ -789,10 +1002,12 @@ $('#btn-open-drive').addEventListener('click', () => { if (driveLink) window.api
 // ═══════════════════════════════════════════
 // Lưới ảnh (cập nhật theo từng ô để thumbnail không nháy)
 // ═══════════════════════════════════════════
+const collator = new Intl.Collator(undefined, { numeric: true });
+let filesDirty = false;
 const tileMap = new Map(); // name -> { el, status, mtimeMs }
 const STATUS_TEXT = {
-  done: '', pending: 'Chưa upload', queued: 'Đang chờ', exporting: 'Đang export', uploading: 'Đang tải lên',
-  retry: 'Chờ thử lại', failed: 'Lỗi', conflict: 'Trùng tên ở nơi lưu',
+  done: '', pending: 'Chưa tải lên', queued: 'Đang chờ', exporting: 'Đang export', uploading: 'Đang tải lên',
+  retry: 'Chờ thử lại', failed: 'Lỗi', conflict: 'Không đè',
 };
 const STATUS_BADGE = { done: '✓', uploading: '↑', retry: '↻', failed: '!', conflict: '!', pending: '', queued: '', exporting: '…' };
 const FILTERS = {
@@ -824,12 +1039,15 @@ function updateTile(t, f) {
     if (img) img.src = thumbUrl(f);
     t.mtimeMs = f.mtimeMs;
   }
-  if (t.status !== f.status || t.at !== f.at) {
+  if (t.status !== f.status || t.at !== f.at || t.dest !== DEST() || t.error !== f.error) {
+    t.dest = DEST();
+    t.error = f.error;
     t.el.className = `tile s-${f.status}`;
     const badge = t.el.querySelector('.badge');
     badge.textContent = STATUS_BADGE[f.status] || '';
     badge.style.display = badge.textContent ? '' : 'none';
-    t.el.querySelector('.tile-sub').textContent = f.status === 'done' ? (f.at ? `Lên ${DEST()} ${formatClock(f.at)}` : `Đã có trên ${DEST()}`) : STATUS_TEXT[f.status] || '';
+    t.el.querySelector('.tile-sub').textContent = f.status === 'done' ? (f.at ? `Lên ${DEST()} ${formatClock(f.at)}` : `Đã có trên ${DEST()}`) : f.error ? `${STATUS_TEXT[f.status]}: ${f.error}` : STATUS_TEXT[f.status] || '';
+    t.el.title = f.error ? `${f.name}\n${f.error}` : f.name;
     t.status = f.status;
     t.at = f.at;
   }
@@ -841,14 +1059,17 @@ function renderFiles(list) {
   const empty = $('#files-empty');
   const done = fileList.filter((f) => f.status === 'done').length;
   $('#files-count').textContent = fileList.length ? `${done}/${fileList.length}` : '';
+  // Đang ở trang khác hoặc app bị che: khỏi vẽ, lúc quay lại vẽ một lần
+  if (currentPage !== 'upload' || document.hidden) { filesDirty = true; return; }
+  filesDirty = false;
 
-  const shown = fileList.filter(FILTERS[fileFilter]).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).slice(0, MAX_TILES);
+  const shown = fileList.filter(FILTERS[fileFilter]).sort((a, b) => collator.compare(a.name, b.name)).slice(0, MAX_TILES);
   $('#list-head').classList.toggle('hidden', viewMode !== 'list' || !shown.length);
   if (!shown.length) {
     grid.classList.add('hidden');
     empty.classList.remove('hidden');
     empty.innerHTML = !fileList.length
-      ? (isRunning ? '<b>Chờ ảnh đầu tiên</b>Ảnh Lightroom export vào folder sẽ hiện ở đây.' : '<b>Folder chưa có ảnh</b>Có thể bấm Bắt đầu trước — ảnh export ra sẽ tự upload.')
+      ? (isRunning ? '<b>Chờ ảnh đầu tiên</b>Ảnh Lightroom export vào folder sẽ hiện ở đây.' : '<b>Folder chưa có ảnh</b>Có thể bấm Bắt đầu trước — ảnh export ra sẽ tự tải lên.')
       : fileFilter === 'error' ? '<b>Không có ảnh lỗi</b>' : `<b>Tất cả ảnh đã lên ${DEST()}</b>`;
     return;
   }
@@ -868,6 +1089,9 @@ function renderFiles(list) {
   }
   viewerList = shown;
 }
+
+pageEnter.upload = () => { if (filesDirty) renderFiles(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && filesDirty) renderFiles(); });
 
 // ─── Lưới / Danh sách ─────────────────────
 let viewMode = 'list';
@@ -899,6 +1123,7 @@ const viewer = $('#viewer');
 const viewerImg = $('#viewer-img');
 
 function showViewerAt(i) {
+  if (viewerPick) { showPickAt(i); return; }
   if (!viewerList.length) return;
   viewerIndex = (i + viewerList.length) % viewerList.length;
   const f = viewerList[viewerIndex];
@@ -914,15 +1139,19 @@ function openViewer(name) {
   viewer.classList.remove('hidden');
   showViewerAt(i);
 }
-function closeViewer() { viewer.classList.add('hidden'); viewerImg.removeAttribute('src'); }
+function closeViewer() { viewer.classList.add('hidden'); viewerImg.removeAttribute('src'); viewerPick = false; $('#viewer-pick').classList.add('hidden'); }
 $('#viewer-close').addEventListener('click', closeViewer);
 $('#viewer-prev').addEventListener('click', () => showViewerAt(viewerIndex - 1));
 $('#viewer-next').addEventListener('click', () => showViewerAt(viewerIndex + 1));
-$('#viewer-finder').addEventListener('click', () => { const f = viewerList[viewerIndex]; if (f) window.api.showInFinder(joinPath(selectedFolder, f.name)); });
+$('#viewer-finder').addEventListener('click', () => {
+  if (viewerPick) { const p = (flt.photos || [])[viewerIndex]; if (p) window.api.showInFinder(p.abs); return; }
+  const f = viewerList[viewerIndex]; if (f) window.api.showInFinder(joinPath(selectedFolder, f.name));
+});
 viewer.addEventListener('click', (e) => { if (e.target === viewer) closeViewer(); });
 
 document.addEventListener('keydown', (e) => {
   if (!viewer.classList.contains('hidden')) {
+    if (viewerPick && (e.key === ' ' || e.key === 'p' || e.key === 'P')) { e.preventDefault(); togglePickInViewer(); return; }
     if (e.key === 'Escape' || e.key === ' ') { e.preventDefault(); closeViewer(); }
     if (e.key === 'ArrowLeft') showViewerAt(viewerIndex - 1);
     if (e.key === 'ArrowRight') showViewerAt(viewerIndex + 1);
@@ -952,24 +1181,25 @@ function renderHistory(history) {
   settings.history = history || [];
   const el = $('#history-list');
   if (!settings.history.length) {
-    el.innerHTML = '<div class="empty"><b>Chưa có buổi upload nào</b></div>';
+    el.innerHTML = '<div class="empty"><b>Chưa có buổi nào</b></div>';
     return;
   }
   el.innerHTML = settings.history.map((h) => {
     const live = !h.endedAt;
-    const dot = live ? 'live' : h.completedAt ? 'ok' : '';
+    const dot = live ? 'live' : h.completedAt ? 'ok' : (h.onDrive || 0) < (h.total || 0) ? 'part' : '';
     const state = live ? 'đang chạy' : h.completedAt ? 'hoàn tất' : 'đã dừng';
     return `
       <div class="h-item" data-id="${escapeHtml(h.id)}">
         <span class="h-dot ${dot}"></span>
         <div class="h-main">
-          <div class="h-name" title="${escapeHtml(h.folderPath)}"><span class="h-tag">${h.target === 'photos' ? 'PHOTOS' : 'DRIVE'}</span>${escapeHtml(h.driveName || h.folderName)}</div>
+          <div class="h-name" title="${escapeHtml(h.folderPath)}"><span class="h-tag">${h.target === 'photos' ? 'Google Photos' : 'Drive'}</span>${escapeHtml(h.driveName || h.folderName)}</div>
           <div class="h-meta">${formatDate(h.startedAt)} · ${h.onDrive || 0}/${h.total || 0} ảnh · ${state}${h.publicLink ? ' · đã chia sẻ' : ''}</div>
         </div>
         <div class="h-actions">
           ${h.target === 'photos' ? '' : '<button class="link-btn" data-act="copy">Copy link khách</button>'}
+          ${h.target === 'photos' || live ? '' : `<button class="link-btn" data-act="album">${h.album ? 'Album' : 'Tạo album'}</button>`}
           <button class="link-btn" data-act="open">${h.target === 'photos' ? 'Mở Photos' : 'Mở Drive'}</button>
-          ${live ? '' : '<button class="link-btn" data-act="reuse" title="Chạy lại với đúng folder và thư mục Drive này">Upload tiếp</button>'}
+          ${live ? '' : '<button class="link-btn" data-act="reuse" title="Chạy lại với đúng folder và thư mục Drive này">Tải tiếp</button>'}
           ${live ? '' : '<button class="link-btn danger" data-act="remove" title="Xoá khỏi lịch sử">Xoá</button>'}
         </div>
       </div>`;
@@ -984,9 +1214,17 @@ $('#history-list').addEventListener('click', async (e) => {
   const act = btn.dataset.act;
   if (act === 'open') window.api.openUrl(h.link);
   if (act === 'copy') copyPublicLink(h.id, btn);
+  if (act === 'album') window.openAlbumDialog(h.id);
   if (act === 'remove') renderHistory(await window.api.removeHistory(h.id));
-  if (act === 'reuse' && !isRunning) {
-    if (!(await setFolder(h.folderPath, { quiet: true }))) { toast('Không tìm thấy folder (ổ cứng chưa cắm?)'); return; }
+  if (act === 'reuse') resumeSession(h);
+});
+
+// Chạy tiếp một buổi cũ với đúng thư mục ảnh và nơi lưu đó
+async function resumeSession(h) {
+  if (isRunning) { toast('Đang tải lên buổi khác'); return; }
+  if (!setupOk) { toast('Cần kết nối Google Drive trước'); return; }
+  {
+    if (!(await setFolder(h.folderPath, { quiet: true }))) { toast('Không tìm thấy thư mục ảnh (ổ cứng chưa cắm?)'); return; }
     if ((h.target || 'drive') !== target) setTarget(h.target || 'drive');
     startWith({
       target: h.target || 'drive',
@@ -1002,9 +1240,7 @@ $('#history-list').addEventListener('click', async (e) => {
       ...readOptions(),
     });
   }
-});
-
-function switchTab() { /* Nhật ký và Lịch sử giờ là trang riêng */ }
+}
 
 // ─── IPC listeners ────────────────────────
 window.api.onStatsUpdate(renderStats);
@@ -1259,12 +1495,12 @@ $('#dm-list').addEventListener('click', async (e) => {
   }
   if (act === 'web' && it.id) window.api.openUrl(it.isDir ? driveUrl(it.id) : `https://drive.google.com/file/d/${it.id}/view`);
   if (act === 'link') {
-    const r = await window.api.drivePublicLink(dmSpec(), it);
+    const r = await window.api.drivePublicLink(it);
     if (r.success) toast('Đã bật chia sẻ công khai và copy link');
     else if (!r.cancelled) toast(r.message || 'Không tạo được link', 4500);
   }
   if (act === 'trash') {
-    const r = await window.api.driveTrash(dmSpec(), it);
+    const r = await window.api.driveTrash(it);
     if (r.success) { toast(`Đã chuyển “${it.name}” vào thùng rác`); dmLoad(); }
     else if (!r.cancelled) toast(r.message || 'Không xoá được', 4500);
   }
@@ -1329,7 +1565,7 @@ pageEnter.drive = () => {
 // ═══════════════════════════════════════════
 let dlList = [];
 function renderDlDest() {
-  $('#dl-dest-name').textContent = settings.dlDest ? basename(settings.dlDest) : 'Chọn thư mục…';
+  $('#dl-dest-name').textContent = settings.dlDest ? basename(settings.dlDest) : 'Chọn nơi lưu…';
   $('#dl-dest').title = settings.dlDest || '';
 }
 async function pickDlDest() {
@@ -1343,6 +1579,7 @@ async function startDownload(req) {
   if (!setupOk) { toast('Cần kết nối Google Drive trước'); return false; }
   const destDir = settings.dlDest || (await pickDlDest());
   if (!destDir) return false;
+  toast('Đang lấy thông tin…');
   const r = await window.api.downloadStart({ ...req, destDir });
   if (!r.success) { toast(r.message || 'Không tải được', 4500); return false; }
   toast(`Đang tải “${r.job.name}”`);
@@ -1364,8 +1601,23 @@ function formatEtaShort(sec) {
   const m = Math.round(sec / 60);
   return m < 60 ? `còn ${m} phút` : `còn ${Math.floor(m / 60)} giờ ${m % 60} phút`;
 }
-const DL_STATE = { starting: 'Đang chuẩn bị…', running: 'Đang tải', done: 'Hoàn tất', error: 'Lỗi', cancelled: 'Đã huỷ' };
+const DL_STATE = { starting: 'Đang chuẩn bị…', running: 'Đang tải', paused: 'Đã tạm dừng', done: 'Hoàn tất', error: 'Lỗi', cancelled: 'Đã huỷ' };
+const dlWhen = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso); const p = (n) => String(n).padStart(2, '0');
+  const today = new Date().toDateString() === d.toDateString();
+  return today ? `${p(d.getHours())}:${p(d.getMinutes())}` : `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
 
+const dlEls = new Map(); // id -> element
+function dlElement(j) {
+  const el = document.createElement('div');
+  el.dataset.id = j.id;
+  el.innerHTML = `<div class="dl-top"><span class="dl-name"></span><span class="dl-state"></span>
+    <button class="btn btn-small" data-act="pause">Tạm dừng</button><button class="btn btn-small btn-primary" data-act="resume">Tiếp tục</button><button class="link-btn" data-act="retry">Tải tiếp</button><button class="link-btn" data-act="open">Mở thư mục</button><button class="link-btn danger" data-act="cancel">Huỷ</button><button class="link-btn muted" data-act="remove" title="Xoá khỏi danh sách (ảnh trên máy vẫn giữ)">Xoá</button></div>
+    <div class="bar"><div class="bar-fill"></div></div><div class="dl-sub"></div><div class="dl-note"></div><div class="dl-err"></div>`;
+  return el;
+}
 function renderDownloads(list) {
   if (list) dlList = list;
   const running = dlList.filter((j) => j.status === 'running' || j.status === 'starting').length;
@@ -1373,30 +1625,48 @@ function renderDownloads(list) {
   badge.textContent = running ? String(running) : '';
   badge.classList.toggle('hidden', !running);
   const box = $('#dl-list');
-  if (!dlList.length) { box.innerHTML = '<div class="card empty"><b>Chưa có lượt tải nào</b>Dán link Google Drive ở trên, hoặc chọn “Tải về” trong Quản lí Google Drive.</div>'; return; }
-  box.innerHTML = dlList.map((j) => {
-    const pct = j.totalBytes ? Math.min(100, (j.bytes / j.totalBytes) * 100) : j.status === 'done' ? 100 : 0;
+  $('#dl-clear').classList.toggle('hidden', !dlList.some((j) => ['done', 'error', 'cancelled'].includes(j.status)));
+  if (!dlList.length) {
+    dlEls.clear();
+    box.innerHTML = '<div class="card empty"><b>Chưa có lượt tải nào</b>Dán link Google Drive ở trên rồi bấm Tải về.</div>';
+    return;
+  }
+  const ids = new Set(dlList.map((j) => j.id));
+  for (const [id, el] of dlEls) if (!ids.has(id)) { el.remove(); dlEls.delete(id); }
+  for (const c of [...box.children]) if (!c.dataset.id) c.remove();
+  dlList.forEach((j, i) => {
+    let el = dlEls.get(j.id);
+    if (!el) { el = dlElement(j); dlEls.set(j.id, el); }
+    if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
+    const q = (c) => el.querySelector(c);
     const live = j.status === 'running' || j.status === 'starting';
-    const elapsed = j.endedAt ? (new Date(j.endedAt) - new Date(j.startedAt)) / 1000 : 0;
+    const pct = j.totalBytes ? Math.min(100, (j.bytes / j.totalBytes) * 100) : j.status === 'done' ? 100 : 0;
+    const secs = j.endedAt ? (new Date(j.endedAt) - new Date(j.startedAt)) / 1000 : 0;
+    el.className = `card dl-item ${j.status}`;
+    q('.dl-name').textContent = j.name;
+    q('.dl-name').title = j.destPath;
+    q('.dl-state').className = `dl-state ${j.status}`;
+    q('.dl-state').textContent = live && j.listing ? 'Đang xem danh sách ảnh…' : `${DL_STATE[j.status] || ''}${(live || j.status === 'paused') && j.totalBytes ? ` · ${pct.toFixed(0)}%` : ''}`;
+    q('[data-act="retry"]').classList.toggle('hidden', j.status !== 'error' && j.status !== 'cancelled');
+    q('[data-act="pause"]').classList.toggle('hidden', !live);
+    q('[data-act="resume"]').classList.toggle('hidden', j.status !== 'paused');
+    q('[data-act="cancel"]').classList.toggle('hidden', !live && j.status !== 'paused');
+    q('[data-act="remove"]').classList.toggle('hidden', live || j.status === 'paused');
+    q('.bar-fill').style.width = `${pct}%`;
     const sub = [
-      j.totalBytes ? `${formatSize(j.bytes)} / ${formatSize(j.totalBytes)}` : j.bytes ? formatSize(j.bytes) : '',
-      j.kind === 'folder' && (j.files || j.totalFiles) ? `${j.files}/${j.totalFiles || '?'} file` : '',
-      live ? `<span class="speed">${escapeHtml(formatSpeed(j.speed))}</span>` : '',
-      live ? escapeHtml(formatEtaShort(j.eta)) : '',
-      j.status === 'done' && elapsed > 0 ? `xong trong ${escapeHtml(formatEtaShort(elapsed).replace('còn ', ''))} · trung bình ${escapeHtml(formatSpeed(j.bytes / elapsed))}` : '',
-    ].filter(Boolean).join('</span><span>');
-    return `<div class="card dl-item ${j.status}" data-id="${escapeHtml(j.id)}">
-      <div class="dl-top">
-        <span class="dl-name" title="${escapeHtml(j.destPath)}">${escapeHtml(j.name)}</span>
-        <span class="dl-state ${j.status}">${DL_STATE[j.status] || ''}${live && j.totalBytes ? ` · ${pct.toFixed(0)}%` : ''}</span>
-        <button class="link-btn" data-act="open">Mở thư mục</button>
-        ${live ? '<button class="link-btn danger" data-act="cancel">Huỷ</button>' : ''}
-      </div>
-      <div class="bar"><div class="bar-fill" style="width:${pct}%"></div></div>
-      <div class="dl-sub"><span>${sub}</span></div>
-      ${j.error ? `<div class="dl-err">${escapeHtml(j.error)}</div>` : ''}
-    </div>`;
-  }).join('');
+      [dlWhen(j.startedAt), 'when'],
+      j.kind === 'folder' && j.totalFiles ? [`${j.files}/${j.totalFiles} ảnh`] : null,
+      j.totalBytes ? [live || j.status !== 'done' ? `${formatSize(j.bytes)} / ${formatSize(j.totalBytes)}` : formatSize(j.totalBytes)] : null,
+      live && j.speed ? [formatSpeed(j.speed), 'speed'] : null,
+      live && j.eta != null ? [formatEtaShort(j.eta)] : null,
+      j.status === 'done' && secs > 0 ? [`xong trong ${formatEtaShort(secs).replace('còn ', '')}`] : null,
+    ].filter(Boolean);
+    q('.dl-sub').replaceChildren(...sub.map(([t, c]) => Object.assign(document.createElement('span'), { textContent: t, className: c || '' })));
+    q('.dl-note').textContent = j.note || '';
+    q('.dl-note').classList.toggle('hidden', !j.note);
+    q('.dl-err').textContent = j.error || '';
+    q('.dl-err').classList.toggle('hidden', !j.error);
+  });
 }
 $('#dl-list').addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-act]');
@@ -1404,6 +1674,10 @@ $('#dl-list').addEventListener('click', (e) => {
   const j = dlList.find((x) => x.id === btn.closest('.dl-item').dataset.id);
   if (!j) return;
   if (btn.dataset.act === 'cancel') window.api.downloadCancel(j.id);
+  if (btn.dataset.act === 'pause') window.api.downloadPause(j.id);
+  if (btn.dataset.act === 'resume') window.api.downloadResume(j.id).then((r) => { if (!r.success) toast(r.message || 'Không tải tiếp được', 4500); });
+  if (btn.dataset.act === 'remove') window.api.downloadRemove(j.id);
+  if (btn.dataset.act === 'retry') window.api.downloadRetry(j.id).then((r) => { if (!r.success) toast(r.message || 'Không tải lại được', 4500); });
   if (btn.dataset.act === 'open') window.api.revealPath(j.destPath);
 });
 window.api.onDownloadsUpdate(renderDownloads);
@@ -1418,11 +1692,14 @@ window.api.onDownloadsUpdate(renderDownloads);
   }
   applyOptions(settings.options);
   applySpeed();
+  applyTheme();
+  window.api.appVersion().then((v) => { $('#version').textContent = `Snappy Drive ${v}`; });
   setViewMode(settings.viewMode, { persist: false });
   if (settings.browseZoom) { $('#br-zoom').value = settings.browseZoom; $('#br-grid').style.setProperty('--tile', `${settings.browseZoom}px`); }
   renderMonths();
   renderHistory(settings.history);
   renderDlDest();
+  renderRecent();
   renderDownloads(await window.api.downloadList());
 
   const state = await window.api.getState();
@@ -1443,6 +1720,419 @@ window.api.onDownloadsUpdate(renderDownloads);
     await setFolder(settings.lastFolder, { quiet: true });
   }
   refresh();
-  go(state.running ? 'upload' : 'browse');
-  runSetupChecks({ openOnFail: true });
+  // Lần đầu mở app: giải thích app làm gì trước
+  if (!state.running && !settings.guideSeen) { go('guide'); saveSettings({ guideSeen: true }); runSetupChecks(); } else { go('upload'); runSetupChecks({ openOnFail: !state.running }); }
 })();
+
+// ═══════════════════════════════════════════
+// Lọc ảnh khách chọn
+// ═══════════════════════════════════════════
+const flt = { folder: '', kind: 'jpg', sub: false, mode: 'paste', resize: false, seq: 0, result: null, timer: null, photos: null, picked: new Set(), anchor: -1, onlyPicked: false,
+  src: 'local', link: '', dest: '', driveName: '', running: false };
+const fltThumb = (abs) => `snappy://thumb/?p=${encodeURIComponent(abs)}&s=128`;
+const fltDriveThumb = (id) => `snappy://dthumb/?id=${encodeURIComponent(id)}`;
+const fltIsDrive = () => flt.src === 'drive';
+const fltReady = () => (fltIsDrive() ? !!flt.driveName : !!flt.folder);
+
+// ─── Nguồn ảnh: thư mục trên máy hoặc link Google Drive ───
+function fltSetSource(src, persist = true) {
+  flt.src = src === 'drive' ? 'drive' : 'local';
+  document.querySelectorAll('#flt-src .seg').forEach((b) => b.classList.toggle('active', b.dataset.src === flt.src));
+  document.querySelectorAll('.flt-drive').forEach((el) => el.classList.toggle('hidden', !fltIsDrive()));
+  document.querySelectorAll('.flt-local').forEach((el) => el.classList.toggle('hidden', fltIsDrive()));
+  const pickBtn = $('#flt-mode [data-mode="pick"]');
+  pickBtn.disabled = fltIsDrive();
+  pickBtn.title = fltIsDrive() ? 'Tự chọn ảnh chỉ dùng với thư mục trên máy' : '';
+  $('#flt-note').textContent = fltIsDrive()
+    ? 'Chỉ tải những ảnh khớp mã về máy (không tải cả thư mục), vào thư mục “<tên thư mục Drive> - Lọc” ở nơi lưu, kèm file log. Mỗi ảnh đều được kiểm tra nguyên vẹn.'
+    : 'Ảnh được chép vào thư mục “Lọc” bên trong thư mục ảnh, kèm file log. Ảnh gốc giữ nguyên. Lọc lần nữa thì ra “Lọc 2”.';
+  if (persist) saveSettings({ filterSource: flt.src });
+  flt.result = null;
+  if (fltIsDrive() && flt.mode === 'pick') { fltSetMode('paste', false); return; }
+  fltRefresh();
+}
+document.querySelectorAll('#flt-src .seg').forEach((b) => b.addEventListener('click', () => { if (!flt.running) fltSetSource(b.dataset.src); }));
+function fltRenderDest() {
+  $('#flt-dest-name').textContent = flt.dest ? basename(flt.dest) : 'Chọn nơi lưu…';
+  $('#flt-dest').title = flt.dest || 'Ảnh lọc được tải về đây';
+}
+async function fltPickDest() {
+  const d = await window.api.selectDestFolder();
+  if (d) { flt.dest = d; saveSettings({ filterDest: d }); fltRenderDest(); }
+  return d;
+}
+$('#flt-dest').addEventListener('click', fltPickDest);
+$('#flt-link').addEventListener('input', () => {
+  flt.link = $('#flt-link').value.trim();
+  flt.driveName = '';
+  saveSettings({ filterLink: flt.link });
+  clearTimeout(flt.timer);
+  flt.timer = setTimeout(fltPreview, 500);
+});
+$('#flt-link-refresh').addEventListener('click', () => fltPreview({ refresh: true }));
+function fltLinkMeta(html, refresh = false) {
+  $('#flt-link-meta').innerHTML = html;
+  $('#flt-link-refresh').classList.toggle('hidden', !refresh);
+}
+
+async function fltSetFolder(p, { quiet = false } = {}) {
+  if (!p || !(await window.api.validateFolder(p))) { if (!quiet) toast('Không mở được thư mục này'); return false; }
+  flt.folder = p;
+  flt.result = null;
+  flt.photos = null;
+  flt.picked.clear();
+  $('#flt-folder-name').textContent = basename(p);
+  $('#flt-folder').title = p;
+  saveSettings({ filterFolder: p });
+  fltRefresh();
+  return true;
+}
+async function fltDrop(p) {
+  if (/\.(txt|csv|md)$/i.test(p)) { toast('Mở file .txt bằng nút “Chọn file .txt”'); return; }
+  if (fltIsDrive()) fltSetSource('local');
+  fltSetFolder(p);
+}
+$('#flt-folder').addEventListener('click', async () => { const p = await window.api.selectFolder(); if (p) fltSetFolder(p); });
+$('#flt-txt').addEventListener('click', async () => {
+  const r = await window.api.pickTextFile();
+  if (!r) return;
+  if (r.error) { toast(r.error); return; }
+  $('#flt-text').value = r.text;
+  fltPreview();
+});
+$('#flt-text').addEventListener('input', () => { clearTimeout(flt.timer); flt.timer = setTimeout(fltPreview, 250); });
+$('#flt-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('#flt-run').click(); } });
+$$('#flt-kind .seg').forEach((b) => b.addEventListener('click', () => {
+  flt.kind = b.dataset.kind;
+  $$('#flt-kind .seg').forEach((x) => x.classList.toggle('active', x === b));
+  saveSettings({ filterKind: flt.kind });
+  flt.photos = null;
+  fltRefresh();
+}));
+$('#flt-sub').addEventListener('change', (e) => { flt.sub = e.target.checked; saveSettings({ filterSub: flt.sub }); flt.photos = null; fltRefresh(); });
+$('#flt-resize').addEventListener('change', (e) => { flt.resize = e.target.checked; saveSettings({ filterResize: flt.resize }); });
+
+async function fltPreview({ refresh = false } = {}) {
+  const seq = ++flt.seq;
+  const text = $('#flt-text').value;
+  if (fltIsDrive()) {
+    if (!flt.link) { flt.driveName = ''; fltLinkMeta(''); flt.result = null; fltRender(null, null); return; }
+    fltLinkMeta('<span>Đang đọc thư mục Drive…</span>');
+    const r = await window.api.filterDrivePreview(flt.link, text, { kind: flt.kind, subfolders: flt.sub, refresh });
+    if (seq !== flt.seq) return;
+    if (!r.success) { flt.driveName = ''; fltLinkMeta(`<span class="bad">${escapeHtml(r.message)}</span>`, true); flt.result = null; fltRender(null, null); return; }
+    flt.driveName = r.folder;
+    fltLinkMeta(`<span class="ok">📁 ${escapeHtml(r.folder)}</span><span>· ${r.scanned} ảnh có mã</span>`, true);
+    flt.result = null;
+    fltRender(text.trim() ? r : null, null);
+    return;
+  }
+  const r = text.trim() ? await window.api.filterPreview(flt.folder, text, { kind: flt.kind, subfolders: flt.sub }) : null;
+  if (seq !== flt.seq) return;
+  flt.result = null;
+  fltRender(r, null);
+}
+
+function fltRender(r, done) {
+  const groups = r ? r.groups : [];
+  const named = groups.filter((g) => g.name);
+  $('#flt-parsed').textContent = !r ? '' : !r.total ? 'Chưa thấy mã ảnh nào (mã là dãy 3–6 chữ số).'
+    : `Đọc được ${r.total} mã${named.length ? ` · ${named.length} nhóm: ${named.map((g) => `${g.name} (${g.codes.length})`).join(', ')}` : ''}${r.dupes.length ? ` · bỏ ${r.dupes.length} mã ghi trùng` : ''}`;
+  const drive = fltIsDrive();
+  $('#flt-folder-meta').textContent = flt.folder && r && !r.noFolder ? `${r.scanned} ảnh` : '';
+  if (!flt.running) {
+    $('#flt-run').disabled = !fltReady() || !r || !r.found || !!done;
+    $('#flt-run').textContent = r && r.found && !done ? (drive ? `Tải ${r.fileCount} ảnh về` : `Lọc ${r.fileCount} ảnh`) : 'Lọc ảnh';
+  }
+
+  const sum = $('#flt-sum');
+  if (!fltReady() || !r || !r.total) {
+    sum.innerHTML = `<span class="muted">${!fltReady() ? (drive ? 'Dán link thư mục Google Drive, rồi dán mã khách gửi.' : 'Chọn thư mục ảnh, rồi dán mã khách gửi.') : 'Dán mã khách gửi vào ô bên trái.'}</span>`;
+    $('#flt-list').innerHTML = '<div class="empty"><b>Xem trước ở đây</b>Mã nào có ảnh, mã nào không có sẽ hiện ra trước khi chép.</div>';
+  } else {
+    sum.innerHTML = `<b>Có ${r.found}/${r.total} mã</b><span class="muted">${r.fileCount} file</span>`
+      + (r.missing.length ? `<span class="chip bad">Không có: ${escapeHtml(r.missing.join(', '))}</span><button class="link-btn" id="flt-copy-miss">Copy mã thiếu</button>` : '<span class="chip ok">Đủ hết</span>');
+    const rows = [];
+    for (const g of groups) {
+      if (g.name) rows.push(`<div class="flt-group">${escapeHtml(g.name)}</div>`);
+      for (const c of g.codes) {
+        const img = c.files.find((f) => !/\.xmp$/i.test(f.name));
+        const attr = !img ? '' : img.id ? ` data-drive="${escapeHtml(img.id)}" title="Bấm để mở trên Google Drive"` : ` data-abs="${escapeHtml(img.abs)}" title="Bấm để xem trong Finder"`;
+        const src = !img ? '' : img.id ? fltDriveThumb(img.id) : fltThumb(img.abs);
+        rows.push(`<div class="flt-row${c.files.length ? '' : ' miss'}"${attr}>`
+          + (img ? `<img class="flt-thumb" loading="lazy" src="${escapeHtml(src)}" alt="">` : '<span class="flt-thumb"></span>')
+          + `<span class="flt-code">${escapeHtml(c.code)}</span>`
+          + `<span class="flt-files">${c.files.length ? escapeHtml(c.files.map((f) => f.rel).join(' · ')) : 'Không có ảnh này trong thư mục'}</span></div>`);
+      }
+    }
+    $('#flt-list').innerHTML = rows.join('');
+    const miss = $('#flt-copy-miss');
+    if (miss) miss.addEventListener('click', () => { window.api.copyText(r.missing.join('\n')); toast('Đã copy mã không có, gửi lại khách kiểm tra nhé'); });
+  }
+  $('#flt-done').classList.toggle('hidden', !done);
+  if (done) $('#flt-done-msg').textContent = `Đã ${drive ? 'tải' : 'chép'} ${done.copied} file vào “${basename(done.outDir)}”${done.failed ? ` · ${done.failed} ảnh tải lỗi (xem log)` : ''}`;
+}
+$('#flt-list').addEventListener('click', (e) => {
+  const row = e.target.closest('[data-abs]');
+  if (row) { window.api.showInFinder(row.dataset.abs); return; }
+  const dr = e.target.closest('[data-drive]');
+  if (dr) window.api.openUrl(`https://drive.google.com/file/d/${encodeURIComponent(dr.dataset.drive)}/view`);
+});
+// Ảnh nhỏ không tải được (Drive chưa có ảnh nhỏ, mất mạng…) → ô trống thay vì biểu tượng ảnh vỡ
+$('#flt-list').addEventListener('error', (e) => {
+  if (e.target.tagName === 'IMG' && e.target.classList.contains('flt-thumb')) e.target.replaceWith(Object.assign(document.createElement('span'), { className: 'flt-thumb' }));
+}, true);
+window.api.onFilterProgress((p) => {
+  if (!flt.running) return;
+  const btn = $('#flt-run');
+  if (p.phase === 'listing') btn.textContent = 'Đang đọc thư mục Drive…';
+  else if (p.phase === 'resizing') btn.textContent = 'Đang thu nhỏ ảnh…';
+  else if (p.phase === 'downloading') btn.textContent = `Đang tải ${p.files || 0}/${p.totalFiles || 0} ảnh${p.totalBytes ? ` · ${Math.min(100, Math.round(((p.bytes || 0) / p.totalBytes) * 100))}%` : ''}`;
+});
+$('#flt-cancel').addEventListener('click', () => window.api.filterDriveCancel());
+
+async function fltRunDrive() {
+  const dest = flt.dest || (await fltPickDest());
+  if (!dest) return;
+  const btn = $('#flt-run');
+  flt.running = true;
+  btn.disabled = true;
+  btn.textContent = 'Đang chuẩn bị…';
+  $('#flt-cancel').classList.remove('hidden');
+  const out = $('#flt-out').value.trim();
+  const r = await window.api.filterDriveRun(flt.link, $('#flt-text').value, { kind: flt.kind, subfolders: flt.sub, resize: flt.resize, destDir: dest, outName: out && out !== 'Lọc' ? out : '' });
+  flt.running = false;
+  $('#flt-cancel').classList.add('hidden');
+  if (!r.success) { toast(r.message, 4500); fltRefresh(); return; }
+  flt.result = r;
+  fltRender(r, r);
+  toast(r.missing.length ? `Xong, thiếu ${r.missing.length} mã` : `Xong, đã tải ${r.copied} file`);
+}
+
+$('#flt-run').addEventListener('click', async () => {
+  const btn = $('#flt-run');
+  if (btn.disabled) return;
+  if (fltIsDrive()) { fltRunDrive(); return; }
+  btn.disabled = true;
+  btn.textContent = 'Đang chép…';
+  btn.textContent = flt.resize ? 'Đang thu nhỏ và chép…' : 'Đang chép…';
+  const opts = { kind: flt.kind, subfolders: flt.sub, resize: flt.resize, outName: $('#flt-out').value.trim() || 'Lọc' };
+  if (flt.mode === 'pick') opts.files = [...flt.picked];
+  const r = await window.api.filterRun(flt.folder, $('#flt-text').value, opts);
+  if (!r.success) { toast(r.message, 4000); fltRefresh(); return; }
+  flt.result = r;
+  if (flt.mode === 'pick') fltRenderPick(r); else fltRender(r, r);
+  toast(r.missing.length ? `Xong, thiếu ${r.missing.length} mã` : `Xong, đã chép ${r.copied} file`);
+});
+$('#flt-open').addEventListener('click', () => { if (flt.result) window.api.openFolder(flt.result.outDir); });
+$('#flt-log').addEventListener('click', () => { if (flt.result) window.api.openFolder(flt.result.logPath); });
+$('#flt-upload').addEventListener('click', async () => {
+  if (!flt.result) return;
+  if (isRunning) { toast('Đang tải lên buổi khác'); return; }
+  if (await setFolder(flt.result.outDir)) go('upload');
+});
+
+pageEnter.filter = () => {
+  if (!flt.dest) { flt.dest = settings.filterDest || settings.dlDest || ''; fltRenderDest(); }
+  if (!flt.link && settings.filterLink) { flt.link = settings.filterLink; $('#flt-link').value = flt.link; }
+  if ((settings.filterSource || 'local') !== flt.src) fltSetSource(settings.filterSource, false);
+  if (settings.filterSub === true && !flt.sub) { flt.sub = true; $('#flt-sub').checked = true; }
+  if (settings.filterResize === true && !flt.resize) { flt.resize = true; $('#flt-resize').checked = true; }
+  if (settings.filterMode === 'pick' && flt.mode !== 'pick') fltSetMode('pick', false);
+  if (!flt.folder) {
+    const p = settings.filterFolder || selectedFolder;
+    if (p) fltSetFolder(p, { quiet: true }); else fltRefresh();
+  }
+  if (settings.filterKind && settings.filterKind !== flt.kind) $(`#flt-kind [data-kind="${settings.filterKind}"]`)?.click();
+  if (flt.mode === 'paste') $('#flt-text').focus();
+};
+
+// ─── Tự chọn ảnh trên lưới ────────────────
+function fltRefresh() { if (flt.mode === 'pick') fltLoadPhotos(); else fltPreview(); }
+function fltSetMode(mode, persist = true) {
+  flt.mode = mode === 'pick' ? 'pick' : 'paste';
+  $$('#flt-mode .seg').forEach((b) => b.classList.toggle('active', b.dataset.mode === flt.mode));
+  $$('.flt-paste').forEach((el) => el.classList.toggle('hidden', flt.mode !== 'paste'));
+  $$('.flt-pick').forEach((el) => el.classList.toggle('hidden', flt.mode !== 'pick'));
+  flt.result = null;
+  if (persist) saveSettings({ filterMode: flt.mode });
+  if (flt.mode === 'paste') { $('#flt-list').classList.remove('flt-grid', 'only-on'); $('#flt-list').innerHTML = ''; flt.gridFor = ''; }
+  fltRefresh();
+}
+$$('#flt-mode .seg').forEach((b) => b.addEventListener('click', () => fltSetMode(b.dataset.mode)));
+
+async function fltLoadPhotos() {
+  const seq = ++flt.seq;
+  if (flt.folder && !flt.photos) {
+    const list = await window.api.filterList(flt.folder, { kind: flt.kind, subfolders: flt.sub });
+    if (seq !== flt.seq) return;
+    flt.photos = list;
+    const keep = new Set(list.map((f) => f.abs));
+    for (const a of [...flt.picked]) if (!keep.has(a)) flt.picked.delete(a);
+  }
+  flt.result = null;
+  fltRenderPick(null);
+}
+
+function fltRenderPick(done) {
+  const photos = flt.photos || [];
+  const box = $('#flt-list');
+  box.classList.add('flt-grid');
+  box.classList.toggle('only-on', flt.onlyPicked);
+  const key = `${flt.folder}|${flt.kind}|${flt.sub}|${photos.length}`;
+  if (!flt.folder || !photos.length) {
+    flt.gridFor = '';
+    box.classList.remove('flt-grid');
+    box.innerHTML = `<div class="empty"><b>${flt.folder ? 'Thư mục không có ảnh ' + (flt.kind === 'raw' ? 'RAW' : flt.kind === 'jpg' ? 'JPG' : '') : 'Chọn thư mục ảnh'}</b>Ảnh sẽ hiện ở đây để bạn bấm chọn.</div>`;
+  } else if (flt.gridFor !== key) {
+    flt.gridFor = key;
+    box.innerHTML = photos.map((f, i) => `<div class="flt-tile" data-i="${i}" title="${escapeHtml(f.rel)}"><img loading="lazy" decoding="async" src="${escapeHtml(`snappy://thumb/?p=${encodeURIComponent(f.abs)}&s=256`)}" alt=""><span class="ck">✓</span><span class="nm">${escapeHtml(f.name.replace(/\.[^.]+$/, ''))}</span></div>`).join('');
+  }
+  $$('#flt-list .flt-tile').forEach((t) => t.classList.toggle('on', flt.picked.has(photos[t.dataset.i].abs)));
+  const n = flt.picked.size;
+  $('#flt-picked').textContent = String(n);
+  $('#flt-only').textContent = flt.onlyPicked ? 'Xem tất cả ảnh' : 'Chỉ xem ảnh đã chọn';
+  $('#flt-sum').innerHTML = flt.folder && photos.length ? `<b>Đã chọn ${n}/${photos.length} ảnh</b><span class="muted">${flt.onlyPicked ? 'Đang xem ảnh đã chọn' : 'Bấm để chọn, bấm đúp để xem to'}</span>` : '<span class="muted">Chọn thư mục ảnh ở bên trái.</span>';
+  $('#flt-run').disabled = !n || !!done;
+  $('#flt-run').textContent = n && !done ? `Chép ${n} ảnh đã chọn` : 'Chép ảnh đã chọn';
+  $('#flt-folder-meta').textContent = flt.folder && flt.photos ? `${photos.length} ảnh` : '';
+  $('#flt-done').classList.toggle('hidden', !done);
+  if (done) $('#flt-done-msg').textContent = `Đã chép ${done.copied} file vào “${basename(done.outDir)}”`;
+}
+
+function fltToggle(i, on) {
+  const f = flt.photos[i];
+  if (!f) return;
+  const want = on === undefined ? !flt.picked.has(f.abs) : on;
+  if (want) flt.picked.add(f.abs); else flt.picked.delete(f.abs);
+}
+$('#flt-list').addEventListener('click', (e) => {
+  if (flt.mode !== 'pick') return;
+  const t = e.target.closest('.flt-tile');
+  if (!t) return;
+  const i = Number(t.dataset.i);
+  if (e.shiftKey && flt.anchor >= 0) {
+    const on = flt.picked.has(flt.photos[flt.anchor].abs);
+    for (let k = Math.min(i, flt.anchor); k <= Math.max(i, flt.anchor); k++) fltToggle(k, on);
+  } else { fltToggle(i); flt.anchor = i; }
+  flt.result = null;
+  fltRenderPick(null);
+});
+$('#flt-list').addEventListener('dblclick', (e) => {
+  const t = flt.mode === 'pick' && e.target.closest('.flt-tile');
+  if (t) openPickViewer(Number(t.dataset.i));
+});
+$('#flt-clear').addEventListener('click', () => { flt.picked.clear(); flt.onlyPicked = false; fltRenderPick(null); });
+$('#flt-only').addEventListener('click', () => { flt.onlyPicked = !flt.onlyPicked; fltRenderPick(null); });
+const fltCode = (name) => (name.replace(/\.[^.]+$/, '').match(/\d{3,6}/) || [name.replace(/\.[^.]+$/, '')])[0];
+$('#flt-copycodes').addEventListener('click', () => {
+  if (!flt.picked.size) { toast('Chưa chọn ảnh nào'); return; }
+  const codes = (flt.photos || []).filter((f) => flt.picked.has(f.abs)).map((f) => fltCode(f.name));
+  window.api.copyText(codes.join(', '));
+  toast(`Đã copy ${codes.length} mã`);
+});
+
+// Xem to để chọn: dùng chung khung xem ảnh
+let viewerPick = false;
+function openPickViewer(i) {
+  viewerPick = true;
+  $('#viewer-pick').classList.remove('hidden');
+  viewer.classList.remove('hidden');
+  showPickAt(i);
+}
+function showPickAt(i) {
+  const list = flt.photos || [];
+  if (!list.length) return;
+  viewerIndex = (i + list.length) % list.length;
+  const f = list[viewerIndex];
+  const on = flt.picked.has(f.abs);
+  viewerImg.src = `snappy://photo/?p=${encodeURIComponent(f.abs)}`;
+  $('#viewer-name').textContent = f.name;
+  $('#viewer-meta').textContent = on ? '✓ Đã chọn' : 'Chưa chọn';
+  $('#viewer-pos').textContent = `${viewerIndex + 1} / ${list.length} · đã chọn ${flt.picked.size}`;
+  const b = $('#viewer-pick');
+  b.textContent = on ? '✓ Đã chọn (phím cách)' : 'Chọn ảnh này (phím cách)';
+  b.classList.toggle('pick-on', on);
+}
+function togglePickInViewer() { fltToggle(viewerIndex); flt.anchor = viewerIndex; showPickAt(viewerIndex); fltRenderPick(null); }
+$('#viewer-pick').addEventListener('click', togglePickInViewer);
+
+// ─── Thông báo Telegram ───────────────────────────────────
+const tgUi = { status: null, mode: 'private', lastUrl: '', editing: false };
+
+function renderTg(st) {
+  if (!st) return;
+  tgUi.status = st;
+  const chip = $('#tg-chip');
+  const err = st.lastError;
+  chip.textContent = st.pairing ? 'Đang chờ Start…' : st.connected ? (err ? 'Có trục trặc' : '✓ Đang bật') : 'Chưa kết nối';
+  chip.className = `chip ${st.connected ? (err ? 'warn' : 'ok') : ''}`;
+  const showSetup = !st.connected || tgUi.editing;
+  $('#tg-setup').classList.toggle('hidden', !showSetup);
+  $('#tg-on').classList.toggle('hidden', showSetup);
+  $('#tg-wait').classList.toggle('hidden', !st.pairing);
+  $('#tg-back-row').classList.toggle('hidden', !(st.connected && tgUi.editing) || st.pairing);
+  $('#tg-token').placeholder = st.hasToken ? `Để trống = dùng bot cũ${st.botName ? ` @${st.botName}` : ''}` : 'Dán mã bot vào đây';
+  if (!st.connected) return;
+  $('#tg-where').textContent = st.chatType === 'private' ? `Gửi riêng cho ${st.chatTitle}` : `Gửi vào nhóm “${st.chatTitle}”`;
+  $('#tg-detail').textContent = err || `Qua bot @${st.botName}${st.pending ? ` · ${st.pending} tin chờ gửi bù` : ''}`;
+  $('#tg-detail').classList.toggle('tg-err', !!err);
+  const p = st.prefs;
+  document.querySelectorAll('#tg-card [data-ev]').forEach((el) => { el.checked = p.events[el.dataset.ev] !== false; });
+  $('#tg-daily-at').value = p.dailyAt || '22:00';
+  $('#tg-commands').checked = !!p.commands;
+  $('#tg-hide').checked = !!p.hideNames;
+}
+
+function tgButtons(disabled) {
+  document.querySelectorAll('#tg-connect-me, #tg-connect-group').forEach((b) => { b.disabled = disabled; });
+}
+
+async function tgConnect(mode) {
+  tgUi.mode = mode;
+  const tokenEl = $('#tg-token');
+  const token = tokenEl.value.trim();
+  if (!token && !(tgUi.status && tgUi.status.hasToken)) { toast('Dán mã bot BotFather gửi vào ô số 2 trước đã'); tokenEl.focus(); return; }
+  tgButtons(true);
+  const pending = window.api.tgConnect(token, mode);
+  setTimeout(async () => renderTg(await window.api.tgStatus()), 1200);
+  const r = await pending;
+  tgButtons(false);
+  if (r.url) tgUi.lastUrl = r.url;
+  if (r.success) {
+    tokenEl.value = '';
+    tgUi.editing = false;
+    toast('Đã kết nối Telegram — xem tin chào trong điện thoại');
+    renderTg(r.status);
+  } else {
+    if (r.message && r.message !== 'Đã huỷ') toast(r.message, 4000);
+    renderTg(await window.api.tgStatus());
+  }
+}
+
+$('#tg-connect-me').addEventListener('click', () => tgConnect('private'));
+$('#tg-connect-group').addEventListener('click', () => tgConnect('group'));
+$('#tg-cancel').addEventListener('click', () => window.api.tgCancel());
+$('#tg-open-again').addEventListener('click', () => { if (tgUi.lastUrl) window.api.openUrl(tgUi.lastUrl); });
+$('#tg-token').addEventListener('keydown', (e) => { if (e.key === 'Enter') tgConnect('private'); });
+$('#tg-test').addEventListener('click', async (e) => {
+  const b = e.currentTarget;
+  b.disabled = true;
+  const r = await window.api.tgTest();
+  b.disabled = false;
+  toast(r.success ? 'Đã gửi tin thử — xem điện thoại' : r.message, r.success ? 2200 : 4000);
+});
+$('#tg-reconnect').addEventListener('click', () => { tgUi.editing = true; renderTg(tgUi.status); $('#tg-token').focus(); });
+$('#tg-back').addEventListener('click', () => { tgUi.editing = false; renderTg(tgUi.status); });
+$('#tg-disconnect').addEventListener('click', async () => {
+  if (!confirm('Ngắt kết nối Telegram? App sẽ quên mã bot; bot vẫn còn trong Telegram của bạn.')) return;
+  tgUi.editing = false;
+  renderTg(await window.api.tgDisconnect());
+});
+async function tgSavePrefs(patch) { renderTg(await window.api.tgPrefs(patch)); }
+document.querySelectorAll('#tg-card [data-ev]').forEach((el) => el.addEventListener('change', () => tgSavePrefs({ events: { [el.dataset.ev]: el.checked } })));
+$('#tg-daily-at').addEventListener('change', (e) => { if (e.target.value) tgSavePrefs({ dailyAt: e.target.value }); });
+$('#tg-commands').addEventListener('change', (e) => tgSavePrefs({ commands: e.target.checked }));
+$('#tg-hide').addEventListener('change', (e) => tgSavePrefs({ hideNames: e.target.checked }));
+window.api.onTgStatus(renderTg);
+window.api.tgStatus().then(renderTg);

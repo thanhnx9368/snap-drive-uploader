@@ -11,50 +11,50 @@
 </head>
 
 <body>
-  <div class="backdrop" aria-hidden="true"></div>
   <div class="drag-strip" aria-hidden="true"></div>
 
   <div class="app">
     <!-- ═══ Thanh điều hướng ═══ -->
-    <aside class="nav glass">
+    <aside class="nav">
       <div class="brand">
-        <div class="brand-mark">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 17.5H6a4 4 0 0 1-.6-8A6 6 0 0 1 17 8.2a4.5 4.5 0 0 1 .8 9.3H17M12 20v-8m-3 3 3-3 3 3"/></svg>
-        </div>
+        <img class="brand-logo" src="assets/icon.png" alt="">
         <div>
           <div class="brand-name">Snappy Drive</div>
-          <div class="brand-sub">PHOTOS &amp; DRIVE · 2.0.0</div>
+          <div class="brand-sub">Đẩy ảnh lên Drive</div>
         </div>
       </div>
 
       <nav class="nav-list">
-        <button class="nav-item active" data-page="browse">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.8 6A1.6 1.6 0 0 1 4.4 4.4h3.3l1.6 1.7h6.3a1.6 1.6 0 0 1 1.6 1.6v6.7a1.6 1.6 0 0 1-1.6 1.6H4.4a1.6 1.6 0 0 1-1.6-1.6V6Z"/></svg>
-          <span>Chọn thư mục</span>
-        </button>
-        <button class="nav-item" data-page="upload">
+        <button class="nav-item active" data-page="upload">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3.5m-3.6 3.6L10 3.5l3.6 3.6M3.5 12.5v2.7c0 .7.6 1.3 1.3 1.3h10.4c.7 0 1.3-.6 1.3-1.3v-2.7"/></svg>
-          <span>Tải lên</span><span id="nav-upload-badge" class="nav-badge hidden"></span>
-        </button>
-        <button class="nav-item" data-page="history">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="m3.5 13.5 3.8-3.8 3 3 2-2 4.2 4.2"/><circle cx="13" cy="7.6" r="1.2"/></svg>
-          <span>Đã tải lên</span>
-        </button>
-        <button class="nav-item" data-page="drive">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.4 3.5h5.2l4.6 8-2.6 4.5H5.4L2.8 11.5l4.6-8Z"/></svg>
-          <span>Quản lí Google Drive</span>
+          <span>Tải ảnh lên</span><span id="nav-upload-badge" class="nav-badge hidden"></span>
         </button>
         <button class="nav-item" data-page="download">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5V13m-3.6-3.6L10 13l3.6-3.6M3.5 16.5h13"/></svg>
-          <span>Tải về</span><span id="nav-download-badge" class="nav-badge hidden"></span>
+          <span>Tải ảnh về</span><span id="nav-download-badge" class="nav-badge hidden"></span>
+        </button>
+        <button class="nav-item" data-page="filter">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5h13l-5 6v4.5l-3 1.5v-6l-5-6Z"/></svg>
+          <span>Lọc ảnh khách chọn</span>
+        </button>
+        <div class="nav-label">Xem lại</div>
+        <button class="nav-item" data-page="history">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="m3.5 13.5 3.8-3.8 3 3 2-2 4.2 4.2"/><circle cx="13" cy="7.6" r="1.2"/></svg>
+          <span>Buổi đã tải lên</span>
+        </button>
+        <button class="nav-item" data-page="drive">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.4 3.5h5.2l4.6 8-2.6 4.5H5.4L2.8 11.5l4.6-8Z"/></svg>
+          <span>Thư mục trên Drive</span>
+        </button>
+        <div class="nav-label">Khác</div>
+        <button class="nav-item" data-page="guide"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M7.8 7.8a2.2 2.2 0 1 1 3 2.1c-.6.3-.8.7-.8 1.4M10 13.8h.01"/></svg><span>Hướng dẫn</span></button>
+        <button class="nav-item" data-page="settings">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.8v1.8m0 10.8v1.8m7.2-7.2h-1.8M4.6 10H2.8m12.3-5.1-1.3 1.3m-7.6 7.6-1.3 1.3m10.2 0-1.3-1.3M6.2 6.2 4.9 4.9"/></svg>
+          <span>Cài đặt</span>
         </button>
         <button class="nav-item" data-page="log">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5.5h12M4 10h12M4 14.5h7"/></svg>
           <span>Nhật ký</span>
-        </button>
-        <button class="nav-item" data-page="settings">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.8v1.8m0 10.8v1.8m7.2-7.2h-1.8M4.6 10H2.8m12.3-5.1-1.3 1.3m-7.6 7.6-1.3 1.3m10.2 0-1.3-1.3M6.2 6.2 4.9 4.9"/></svg>
-          <span>Cài đặt</span>
         </button>
       </nav>
 
@@ -75,22 +75,17 @@
     </aside>
 
     <!-- ═══ Nội dung ═══ -->
-    <main class="main glass">
+    <main class="main">
       <header class="page-head">
-        <div class="page-num" id="page-num">01</div>
         <div class="page-titles">
-          <div class="eyebrow" id="page-eyebrow">BƯỚC 1 · CHỌN ẢNH</div>
-          <h1 id="page-title">Chọn thư mục ảnh</h1>
+          <h1 id="page-title">Tải ảnh lên</h1>
           <p id="page-sub">Bấm đúp để mở thư mục, hoặc kéo thả thư mục từ Finder vào đây.</p>
         </div>
-        <div class="target-toggle" role="radiogroup" aria-label="Nơi lưu ảnh">
-          <button class="pill" data-target="photos" role="radio">PHOTOS</button>
-          <button class="pill active" data-target="drive" role="radio">DRIVE</button>
-        </div>
+        <button class="circle page-refresh hidden" id="page-refresh" title="Làm mới (⌘R)" aria-label="Làm mới"><svg viewBox="0 0 20 20"><path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9M15.5 3.8v3.5H12"/></svg></button>
       </header>
 
       <!-- 01 · Chọn thư mục -->
-      <section class="page" id="page-browse">
+      <section class="page hidden" id="page-browse">
         <div class="toolbar">
           <button class="circle" id="br-back" title="Quay lại" aria-label="Quay lại"><svg viewBox="0 0 20 20"><path d="m12 4.5-5.5 5.5 5.5 5.5"/></svg></button>
           <button class="circle" id="br-fwd" title="Tiến tới" aria-label="Tiến tới"><svg viewBox="0 0 20 20"><path d="m8 4.5 5.5 5.5L8 15.5"/></svg></button>
@@ -127,12 +122,16 @@
       </section>
 
       <!-- 02 · Tải lên -->
-      <section class="page hidden" id="page-upload">
+      <section class="page" id="page-upload">
         <div class="up-body">
           <aside class="card up-side">
             <div id="form-view" class="side-scroll">
+              <div class="group-label"><b class="step" id="step-2">2</b> Lưu ảnh vào đâu?</div>
+              <div class="target-toggle" role="radiogroup" aria-label="Nơi lưu ảnh">
+                <button class="pill active" data-target="drive" role="radio">Google Drive</button>
+                <button class="pill" data-target="photos" role="radio">Google Photos</button>
+              </div>
               <div id="dest-drive">
-                <div class="group-label">Lưu vào Google Drive</div>
                 <div class="group">
                   <div id="month-pick" class="row hidden">
                     <span class="row-icon"><svg viewBox="0 0 20 20"><path d="M2.8 6A1.6 1.6 0 0 1 4.4 4.4h3.3l1.6 1.7h6.3a1.6 1.6 0 0 1 1.6 1.6v6.7a1.6 1.6 0 0 1-1.6 1.6H4.4a1.6 1.6 0 0 1-1.6-1.6V6Z"/></svg></span>
@@ -140,7 +139,7 @@
                     <button id="btn-month-menu" class="link-btn" title="Thêm tháng mới">Thêm</button>
                   </div>
                   <div id="month-add" class="month-add">
-                    <input type="text" id="month-link" class="field" placeholder="Dán link thư mục tháng (VD: T11)">
+                    <input type="text" id="month-link" class="field" placeholder="Dán link thư mục tháng trên Drive">
                     <div class="month-add-row">
                       <input type="text" id="month-name" class="field" placeholder="Tên, VD T11/2026">
                       <button id="btn-save-month" class="btn btn-primary btn-small" disabled>Lưu</button>
@@ -156,7 +155,6 @@
               </div>
 
               <div id="dest-photos" class="hidden">
-                <div class="group-label">Album Google Photos</div>
                 <div class="group">
                   <label class="row">
                     <span class="row-label">Tên album</span>
@@ -167,7 +165,7 @@
               </div>
 
               <div id="client-group">
-                <div class="group-label">Buổi chụp</div>
+                <div class="group-label"><b class="step" id="step-3">3</b> Buổi chụp của khách nào?</div>
                 <div class="group">
                   <label class="row">
                     <span class="row-label">Ngày chụp</span>
@@ -190,7 +188,7 @@
                 <summary>Tuỳ chọn nâng cao</summary>
                 <div class="group">
                   <label class="row toggle-row drive-only">
-                    <span class="row-label">Upload thẳng vào thư mục đã chọn</span>
+                    <span class="row-label">Lưu thẳng vào thư mục tháng, không tạo thư mục khách</span>
                     <input type="checkbox" id="direct-mode" class="switch">
                   </label>
                   <label class="row toggle-row">
@@ -204,12 +202,12 @@
                     <input type="checkbox" id="auto-sleep" class="switch">
                   </label>
                   <label class="row toggle-row">
-                    <span class="row-label">Chỉ upload từ mã ảnh</span>
+                    <span class="row-label">Chỉ tải lên từ mã ảnh</span>
                     <input type="text" id="start-from-file-input" class="field field-mini" placeholder="_NXT3311">
                     <input type="checkbox" id="start-from-file-checkbox" class="switch">
                   </label>
-                  <label class="row toggle-row drive-only" title="Mặc định ảnh export lại sẽ tự thay bản cũ. Bật để thay cả file trùng tên có sẵn trên Drive.">
-                    <span class="row-label">Đè file trùng tên trên Drive</span>
+                  <label class="row toggle-row drive-only" title="Ảnh bạn export lại luôn tự thay bản cũ. Chỉ bật mục này khi muốn thay cả ảnh trùng tên do người khác đưa lên Drive.">
+                    <span class="row-label">Đè ảnh trùng tên đã có trên Drive</span>
                     <input type="checkbox" id="overwrite" class="switch">
                   </label>
                 </div>
@@ -217,11 +215,11 @@
             </div>
 
             <div id="run-view" class="side-scroll hidden">
-              <div class="group-label">Đang upload</div>
+              <div class="group-label">Đang tải lên</div>
               <div class="group">
                 <div class="row">
                   <span class="row-icon"><svg viewBox="0 0 20 20"><path d="M2.8 6A1.6 1.6 0 0 1 4.4 4.4h3.3l1.6 1.7h6.3a1.6 1.6 0 0 1 1.6 1.6v6.7a1.6 1.6 0 0 1-1.6 1.6H4.4a1.6 1.6 0 0 1-1.6-1.6V6Z"/></svg></span>
-                  <div class="row-text"><div class="row-caption">Từ folder</div><div id="sum-folder" class="row-value"></div></div>
+                  <div class="row-text"><div class="row-caption">Từ thư mục</div><div id="sum-folder" class="row-value"></div></div>
                   <button id="btn-open-local" class="link-btn">Mở</button>
                 </div>
                 <div class="row">
@@ -231,12 +229,12 @@
                 </div>
               </div>
               <div id="sum-options" class="tags"></div>
-              <p id="run-tip" class="note pad">Cứ export tiếp trong Lightroom — ảnh mới vào folder sẽ tự được upload. Có thể thu nhỏ app, tiến độ hiện trên thanh menu.</p>
+              <p id="run-tip" class="note pad">Cứ export tiếp trong Lightroom, ảnh mới sẽ tự lên theo. Có thể thu nhỏ app, tiến độ hiện trên thanh menu.</p>
             </div>
 
             <div class="side-footer">
               <div id="idle-actions">
-                <button id="btn-start" class="cta cta-block" disabled>Bắt đầu upload <span class="cta-arrow"><svg viewBox="0 0 20 20"><path d="M6.5 13.5 13.5 6.5M7.5 6.5h6v6"/></svg></span></button>
+                <button id="btn-start" class="cta cta-block" disabled>Bắt đầu tải lên <span class="cta-arrow"><svg viewBox="0 0 20 20"><path d="M6.5 13.5 13.5 6.5M7.5 6.5h6v6"/></svg></span></button>
                 <p id="start-hint" class="note center-text"></p>
               </div>
               <div id="running-actions" class="hidden">
@@ -254,6 +252,16 @@
           </aside>
 
           <div class="up-main">
+            <div id="shared-card" class="card resume alert hidden">
+              <div class="resume-text"><b>Nên làm sớm: tạo làn riêng tới Google</b><div class="note">App đang dùng chung làn của rclone. rclone báo làn này sẽ ngừng trong năm 2026, lúc đó app không tải ảnh được nữa.</div></div>
+              <button id="btn-shared-skip" class="link-btn">Để sau</button>
+              <button id="btn-shared-go" class="btn btn-primary">Cách làm</button>
+            </div>
+            <div id="resume-card" class="card resume hidden">
+              <div class="resume-text"><b id="resume-title"></b><div id="resume-sub" class="note"></div></div>
+              <button id="btn-resume-skip" class="link-btn">Bỏ qua</button>
+              <button id="btn-resume-go" class="btn btn-primary">Tải tiếp</button>
+            </div>
             <section id="drop-hero" class="card drop-hero" tabindex="0" role="button" aria-label="Chọn folder ảnh">
               <div class="drop-inner">
                 <div class="drop-icon">
@@ -262,13 +270,17 @@
                     <path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M32 52V31m-8 8 8-8 8 8" />
                   </svg>
                 </div>
-                <h2>Chưa chọn thư mục ảnh</h2>
-                <p>Kéo thả folder Lightroom export vào đây, hoặc chọn ở bước 01</p>
+                <h2><b class="step">1</b> Chọn thư mục ảnh</h2>
+                <p>Là thư mục Lightroom đang export ra. Kéo thả vào đây cũng được.<br>Ảnh nào export xong, app tự đẩy ngay lên Drive.</p>
                 <div class="btn-row center">
-                  <button id="btn-go-browse" class="btn btn-primary">Duyệt thư mục</button>
-                  <button id="btn-choose-folder" class="btn">Mở bằng Finder…</button>
+                  <button id="btn-choose-folder" class="btn btn-primary">Chọn thư mục…</button>
+                  <button id="btn-go-browse" class="btn">Xem ảnh rồi chọn</button>
                 </div>
                 <span class="kbd-hint">hoặc nhấn ⌘O</span>
+                <div id="recent" class="recent hidden">
+                  <span class="recent-title">Thư mục gần đây</span>
+                  <div id="recent-list" class="recent-list"></div>
+                </div>
               </div>
             </section>
 
@@ -280,8 +292,10 @@
                   <div id="folder-meta" class="ws-sub"></div>
                 </div>
                 <div class="status" id="status-pill"><span class="dot"></span><span id="status-text">Sẵn sàng</span></div>
-                <button id="btn-change-folder" class="btn btn-small">Đổi folder</button>
+                <button id="btn-change-folder" class="btn btn-small">Đổi thư mục</button>
               </div>
+
+              <div id="notice" class="notice hidden"><span id="notice-text"></span><button id="btn-notice" class="btn btn-small hidden"></button></div>
 
               <div class="progress-card card" id="hero" data-phase="idle">
                 <div class="pc-top">
@@ -301,6 +315,7 @@
                 </div>
                 <div id="done-actions" class="pc-actions hidden">
                   <button id="btn-copy-link" class="btn btn-primary">Copy link cho khách</button>
+                  <button id="btn-album" class="btn">Album cho khách</button>
                   <button id="btn-open-drive" class="btn">Mở trên Drive</button>
                   <span class="note" id="done-note">Link xem công khai — khách mở không cần đăng nhập</span>
                 </div>
@@ -370,17 +385,124 @@
       <!-- 05 · Tải về -->
       <section class="page hidden" id="page-download">
         <div class="card dl-form">
-          <input id="dl-link" class="field field-big" placeholder="Dán link file hoặc thư mục Google Drive (thợ freelance gửi)…">
+          <input id="dl-link" class="field field-big" placeholder="Dán link Google Drive vào đây (file hoặc thư mục)…">
           <div class="dl-row">
-            <button id="dl-dest" class="btn"><span class="muted">Lưu vào:</span>&nbsp;<span id="dl-dest-name">Chọn thư mục…</span></button>
-            <input id="dl-name" class="field" placeholder="Tên thư mục lưu (khi tải cả thư mục)">
+            <button id="dl-dest" class="btn"><span class="muted">Lưu vào:</span>&nbsp;<span id="dl-dest-name">Chọn nơi lưu…</span></button>
+            <input id="dl-name" class="field" placeholder="Tên thư mục lưu (bỏ trống = giống trên Drive)">
             <span class="spacer"></span>
             <button class="cta" id="dl-start">Tải về <span class="cta-arrow"><svg viewBox="0 0 20 20"><path d="M10 4.5v10m-4-4 4 4 4-4"/></svg></span></button>
           </div>
-          <p class="note" id="dl-hint">File lớn được chia nhiều luồng tải song song, thư mục thì tải nhiều file cùng lúc. Tốc độ tối đa vẫn là tốc độ mạng của bạn.</p>
+          <p class="note" id="dl-hint">Tải nhiều ảnh cùng lúc, kiểm tra từng ảnh có nguyên vẹn không. Bị ngắt thì tự tải tiếp phần còn thiếu, và không bao giờ ghi đè ảnh có sẵn trên máy.</p>
         </div>
         <div class="dl-head"><span class="muted-strong">Lượt tải</span><span class="spacer"></span><button id="dl-clear" class="link-btn">Xoá mục đã xong</button></div>
         <div id="dl-list" class="dl-list"></div>
+      </section>
+
+      <!-- Lọc ảnh khách chọn -->
+      <section class="page hidden" id="page-filter">
+        <div class="flt">
+          <div class="card flt-form">
+            <span class="segmented flt-mode" id="flt-mode"><button class="seg active" data-mode="paste">Dán mã khách gửi</button><button class="seg" data-mode="pick">Tự chọn ảnh</button></span>
+            <div class="flt-step"><b class="step">1</b> Ảnh ở đâu
+              <span class="segmented flt-src" id="flt-src"><button class="seg active" data-src="local">Trên máy</button><button class="seg" data-src="drive">Link Google Drive</button></span></div>
+            <div class="flt-drive hidden">
+              <input id="flt-link" class="field" placeholder="Dán link thư mục Drive (thợ chụp gửi)…" spellcheck="false">
+              <div class="flt-link-meta"><span id="flt-link-meta"></span><button id="flt-link-refresh" class="link-btn hidden" title="Đọc lại danh sách ảnh trên Drive">Đọc lại</button></div>
+              <button id="flt-dest" class="btn flt-folder" title="Ảnh lọc được tải về đây"><span class="muted">Lưu vào:</span><span id="flt-dest-name">Chọn nơi lưu…</span></button>
+            </div>
+            <button id="flt-folder" class="btn flt-folder flt-local" title="Chọn thư mục, hoặc kéo thả thư mục vào đây">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 6.2c0-1 .8-1.7 1.7-1.7h3.4l1.7 1.8h6.5c1 0 1.7.8 1.7 1.7v6.6c0 1-.8 1.7-1.7 1.7H4.2c-1 0-1.7-.8-1.7-1.7V6.2Z"/></svg>
+              <span id="flt-folder-name">Chọn thư mục…</span><span id="flt-folder-meta" class="muted"></span>
+            </button>
+            <div class="flt-step flt-paste"><b class="step">2</b> Mã ảnh khách gửi <button id="flt-txt" class="link-btn">Chọn file .txt</button></div>
+            <textarea id="flt-text" class="field flt-text flt-paste" spellcheck="false" placeholder="Dán nguyên tin nhắn của khách, kiểu nào cũng được:&#10;09191&#10;09220&#10;hoặc: 08863, 08893, 08917&#10;&#10;Muốn chia thư mục con thì thêm tên nhóm có dấu hai chấm:&#10;Album:&#10;09191, 09220&#10;Ảnh in:&#10;09261"></textarea>
+            <div id="flt-parsed" class="note flt-paste"></div>
+            <div class="flt-step flt-pick hidden"><b class="step">2</b> Bấm vào ảnh bên phải để chọn</div>
+            <div class="flt-pick flt-pickbox hidden">
+              <div class="flt-count"><b id="flt-picked">0</b> ảnh đã chọn</div>
+              <p class="note">Bấm đúp vào ảnh để xem to; lúc xem, bấm <b>phím cách</b> để chọn / bỏ chọn, <b>← →</b> để chuyển ảnh. Giữ <b>Shift</b> khi bấm để chọn cả một dải.</p>
+              <div class="flt-pick-actions"><button id="flt-only" class="btn btn-small">Chỉ xem ảnh đã chọn</button><button id="flt-copycodes" class="btn btn-small">Copy mã đã chọn</button><button id="flt-clear" class="link-btn danger">Bỏ chọn hết</button></div>
+            </div>
+            <div class="flt-opts">
+              <label>Lấy file
+                <span class="segmented" id="flt-kind"><button class="seg active" data-kind="jpg">JPG</button><button class="seg" data-kind="raw">RAW</button><button class="seg" data-kind="all">Cả hai</button></span>
+              </label>
+              <label>Tìm cả trong thư mục con <input type="checkbox" id="flt-sub" class="switch"></label>
+              <label title="Facebook giữ ảnh nét nhất khi cạnh dài 2048px; ảnh to hơn sẽ bị Facebook nén mạnh">Thu nhỏ để đăng Facebook (2048px) <input type="checkbox" id="flt-resize" class="switch"></label>
+            </div>
+            <details class="advanced">
+              <summary>Tuỳ chọn</summary>
+              <div class="flt-opts">
+                <label>Tên thư mục kết quả <input id="flt-out" class="field field-mini" value="Lọc" spellcheck="false"></label>
+              </div>
+            </details>
+            <button id="flt-run" class="cta" disabled>Lọc ảnh</button>
+            <button id="flt-cancel" class="link-btn danger hidden">Huỷ tải</button>
+            <p class="note" id="flt-note">Ảnh được chép vào thư mục “Lọc” bên trong thư mục ảnh, kèm file log. Ảnh gốc giữ nguyên. Lọc lần nữa thì ra “Lọc 2”.</p>
+          </div>
+          <div class="card flt-result">
+            <div class="flt-sum" id="flt-sum"></div>
+            <div id="flt-list" class="flt-list"></div>
+            <div id="flt-done" class="flt-done hidden">
+              <span class="msg" id="flt-done-msg"></span>
+              <button id="flt-open" class="btn btn-small">Mở thư mục</button>
+              <button id="flt-log" class="btn btn-small">Xem log</button>
+              <button id="flt-upload" class="btn btn-primary btn-small">Tải lên Drive</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Hướng dẫn -->
+      <section class="page hidden" id="page-guide">
+        <div class="guide">
+          <div class="card g-intro">
+            <h2>App này làm gì?</h2>
+            <p>Bình thường bạn phải đợi Lightroom export xong cả buổi rồi mới kéo lên Google Drive. App này <b>đẩy từng ảnh lên Drive ngay khi ảnh đó export xong</b>, nên export xong là gần như lên xong.</p>
+          </div>
+          <div class="g-two">
+            <div class="card g-job">
+              <h3>Tải ảnh lên cho khách</h3>
+              <ol>
+                <li><b>Chọn thư mục ảnh</b> mà Lightroom đang export ra.</li>
+                <li><b>Chọn nơi lưu:</b> lần đầu dán link thư mục tháng trên Drive (VD T12). Sang tháng mới app tự tìm, chỉ cần bấm một nút.</li>
+                <li><b>Xem lại ngày chụp và tên khách.</b> App tự tạo thư mục “13/12 Tên khách”.</li>
+                <li>Bấm <b>Bắt đầu tải lên</b>, rồi cứ để app chạy.</li>
+                <li>Xong thì bấm <b>Copy link cho khách</b>.</li>
+              </ol>
+              <button class="btn btn-primary" data-go="upload">Tải ảnh lên</button>
+            </div>
+            <div class="card g-job">
+              <h3>Tải ảnh về máy</h3>
+              <ol>
+                <li>Copy link Google Drive mà người khác gửi.</li>
+                <li><b>Dán link</b> vào ô Tải ảnh về.</li>
+                <li>Chọn <b>nơi lưu</b> trên máy rồi bấm Tải về.</li>
+              </ol>
+              <p class="note">Mất mạng giữa chừng thì app tự tải tiếp phần còn thiếu.</p>
+              <button class="btn btn-primary" data-go="download">Tải ảnh về</button>
+            </div>
+          </div>
+          <div class="card g-list">
+            <h3>Các mục còn lại</h3>
+            <dl>
+              <dt>Lọc ảnh khách chọn</dt><dd>Dán mã ảnh khách gửi, hoặc tự bấm chọn ảnh trên lưới (VD nhặt ảnh đăng Facebook). App chép đúng những ảnh đó ra thư mục Lọc, có thể thu nhỏ sẵn cho Facebook.</dd>
+              <dt>Buổi đã tải lên</dt><dd>Danh sách các buổi gần đây. Lấy lại link gửi khách, hoặc tải tiếp buổi còn dở.</dd>
+              <dt>Thư mục trên Drive</dt><dd>Xem Drive ngay trong app: tạo thư mục tháng, chia sẻ, tải về, xoá.</dd>
+              <dt>Cài đặt</dt><dd>Đăng nhập Google, Client ID riêng để nhanh hơn, và số ảnh tải cùng lúc.</dd>
+              <dt>Nhật ký</dt><dd>Chi tiết từng ảnh. Chỉ cần xem khi có lỗi.</dd>
+            </dl>
+          </div>
+          <div class="card g-list">
+            <h3>Hay gặp</h3>
+            <dl>
+              <dt>Sửa ảnh rồi export lại</dt><dd>App tự thay bản cũ trên Drive. Riêng Google Photos không cho thay.</dd>
+              <dt>Ảnh báo “Không đè”</dt><dd>Trên Drive đã có ảnh khác cùng tên. App không đè để tránh mất ảnh.</dd>
+              <dt>“Google đang giới hạn tốc độ”</dt><dd>App tự chờ và thử lại. Muốn đỡ bị thì tạo Client ID riêng trong Cài đặt, có hướng dẫn từng bước.</dd>
+              <dt>Tắt app giữa chừng</dt><dd>Không sao. Mở lại app sẽ nhắc buổi còn dở, bấm Tải tiếp là chỉ tải ảnh còn thiếu.</dd>
+            </dl>
+          </div>
+        </div>
       </section>
 
       <!-- 06 · Nhật ký -->
@@ -393,69 +515,143 @@
 
       <!-- 07 · Cài đặt -->
       <section class="page hidden" id="page-settings">
-        <div class="settings-grid">
-          <div class="card pad-card">
-            <div class="group-label">Kết nối</div>
-            <div class="group">
-              <div class="row check-item" id="check-installed">
-                <div class="check-icon"><span class="spinner"></span></div>
-                <div class="row-text"><div class="check-title">rclone</div><div class="check-detail">Đang kiểm tra...</div></div>
-                <button id="btn-install-help" class="link-btn hidden">Hướng dẫn</button>
+        <div class="settings-scroll">
+          <div class="settings-grid">
+            <div class="card pad-card">
+              <div class="group-label">Kết nối</div>
+              <div class="group">
+                <div class="row check-item" id="check-remote">
+                  <div class="check-icon"><span class="check-pending">○</span></div>
+                  <div class="row-text"><div class="check-title">Google Drive</div><div class="check-detail">Chờ kiểm tra...</div></div>
+                  <button id="btn-create-remote" class="btn btn-primary btn-small hidden">Kết nối</button>
+                </div>
+                <div class="row check-item" id="check-connection">
+                  <div class="check-icon"><span class="check-pending">○</span></div>
+                  <div class="row-text"><div class="check-title">Dung lượng Drive</div><div class="check-detail">Chờ kiểm tra...</div></div>
+                  <button id="btn-reconnect" class="btn btn-primary btn-small hidden">Kết nối lại</button>
+                </div>
+                <div class="row check-item" id="check-photos">
+                  <div class="check-icon"><span class="check-pending">○</span></div>
+                  <div class="row-text"><div class="check-title">Google Photos <span class="muted">(không bắt buộc)</span></div><div class="check-detail">Chờ kiểm tra...</div></div>
+                  <button id="btn-create-photos" class="btn btn-small hidden">Kết nối</button>
+                </div>
+                <div class="row check-item" id="check-installed">
+                  <div class="check-icon"><span class="spinner"></span></div>
+                  <div class="row-text"><div class="check-title">Bộ máy tải lên (rclone)</div><div class="check-detail">Đang kiểm tra...</div></div>
+                  <button id="btn-install-help" class="link-btn hidden">Hướng dẫn</button>
+                </div>
               </div>
-              <div class="row check-item" id="check-remote">
-                <div class="check-icon"><span class="check-pending">○</span></div>
-                <div class="row-text"><div class="check-title">Google Drive</div><div class="check-detail">Chờ kiểm tra...</div></div>
-                <button id="btn-create-remote" class="btn btn-primary btn-small hidden">Kết nối</button>
+              <div id="install-instructions" class="info hidden">
+                Cài rclone bằng Homebrew: <code>brew install rclone</code><br>
+                hoặc tải tại <a href="#" id="link-rclone">rclone.org/downloads</a>, rồi bấm “Kiểm tra lại”.
               </div>
-              <div class="row check-item" id="check-connection">
-                <div class="check-icon"><span class="check-pending">○</span></div>
-                <div class="row-text"><div class="check-title">Trạng thái Drive</div><div class="check-detail">Chờ kiểm tra...</div></div>
-                <button id="btn-reconnect" class="btn btn-primary btn-small hidden">Kết nối lại</button>
-              </div>
-              <div class="row check-item" id="check-photos">
-                <div class="check-icon"><span class="check-pending">○</span></div>
-                <div class="row-text"><div class="check-title">Google Photos</div><div class="check-detail">Chờ kiểm tra...</div></div>
-                <button id="btn-create-photos" class="btn btn-small hidden">Kết nối</button>
+              <div id="config-output-panel" class="hidden"><div id="config-output" class="console"></div><button id="btn-cancel-auth" class="btn btn-small hidden">Huỷ đăng nhập</button></div>
+              <div class="sheet-actions">
+                <button id="btn-reconfigure" class="link-btn hidden">Đổi tài khoản Google…</button>
+                <span class="spacer"></span>
+                <button id="btn-recheck" class="btn">Kiểm tra lại</button>
               </div>
             </div>
-            <div id="install-instructions" class="info hidden">
-              Cài rclone bằng Homebrew: <code>brew install rclone</code><br>
-              hoặc tải tại <a href="#" id="link-rclone">rclone.org/downloads</a>, rồi bấm “Kiểm tra lại”.
-            </div>
-            <div id="config-output-panel" class="hidden"><div id="config-output" class="console"></div></div>
-            <div class="sheet-actions">
-              <button id="btn-reconfigure" class="link-btn hidden">Đổi tài khoản Google…</button>
-              <span class="spacer"></span>
-              <button id="btn-recheck" class="btn">Kiểm tra lại</button>
+
+            <div class="card pad-card">
+              <div class="group-label">Giao diện và tốc độ</div>
+              <div class="group">
+                <div class="row">
+                  <span class="row-label">Màu nền</span>
+                  <div id="theme-toggle" class="segmented" role="radiogroup" aria-label="Màu nền">
+                    <button class="seg" data-theme="system">Theo máy</button>
+                    <button class="seg" data-theme="light">Sáng</button>
+                    <button class="seg" data-theme="dark">Tối</button>
+                  </div>
+                </div>
+                <label class="row">
+                  <span class="row-label">Số ảnh tải lên cùng lúc</span>
+                  <select id="opt-concurrency" class="select-mini">
+                    <option value="4">4</option><option value="8">8</option><option value="12">12</option><option value="16">16</option><option value="24">24</option>
+                  </select>
+                </label>
+                <label class="row">
+                  <span class="row-label">Số ảnh tải về cùng lúc</span>
+                  <select id="opt-dl-transfers" class="select-mini">
+                    <option value="4">4</option><option value="8">8</option><option value="16">16</option>
+                  </select>
+                </label>
+              </div>
+              <p class="note pad">Để 8 là hợp với đa số mạng. Mạng yếu hoặc hay rớt thì giảm xuống 4.</p>
+              <p class="note pad">Google cho mỗi tài khoản tải lên tối đa khoảng 750GB mỗi ngày.</p>
             </div>
           </div>
 
-          <div class="card pad-card">
-            <div class="group-label">Tốc độ</div>
-            <div class="group">
-              <label class="row">
-                <span class="row-label">Số ảnh upload cùng lúc</span>
-                <select id="opt-concurrency" class="select-mini">
-                  <option value="4">4</option><option value="8">8</option><option value="12">12</option><option value="16">16</option><option value="24">24</option>
-                </select>
-              </label>
-              <label class="row">
-                <span class="row-label">Số file tải về cùng lúc</span>
-                <select id="opt-dl-transfers" class="select-mini">
-                  <option value="4">4</option><option value="8">8</option><option value="16">16</option>
-                </select>
-              </label>
-              <label class="row">
-                <span class="row-label">Số luồng cho mỗi file lớn</span>
-                <select id="opt-dl-streams" class="select-mini">
-                  <option value="4">4</option><option value="8">8</option><option value="16">16</option>
-                </select>
-              </label>
-            </div>
-            <p class="note pad">Mạng 1Gbps nên để 8–16. Mạng yếu hoặc hay rớt thì giảm xuống 4.</p>
-            <p class="note pad">Upload chậm? rclone mặc định dùng Client ID chung nên hay bị Google giới hạn. Nên <a href="#" id="link-client-id">tạo Client ID riêng</a> rồi bấm “Đổi tài khoản Google…”.</p>
-            <p class="note pad">Google giới hạn mỗi tài khoản tải lên khoảng 750GB/ngày. Khi chạm giới hạn, app tự tạm dừng và báo cho bạn.</p>
+          <div class="card pad-card" id="cid-card">
+            <div class="cid-head"><h3>Làn riêng tới Google (Client ID)</h3><span class="chip" id="client-id-status"></span></div>
+            <p class="cid-lead">App đang đi chung một “làn đường” tới Google với mọi người dùng rclone nên hay bị từ chối rồi phải chờ. <b>rclone đã báo làn chung này sẽ ngừng trong năm 2026</b>, nên cần tạo làn riêng để app không bị dừng. Miễn phí, khoảng 10 phút.</p>
+            <details id="cid-details" class="advanced">
+              <summary>Hướng dẫn từng bước</summary>
+              <ol class="wizard">
+                <li><div><b>Tạo dự án</b><div class="w-sub">Đăng nhập Google, đặt tên Snappy Drive rồi bấm Create.</div></div><button class="btn btn-small" data-url="https://console.cloud.google.com/projectcreate">Mở trang</button></li>
+                <li><div><b>Bật Google Drive API</b><div class="w-sub">Nhìn góc trên xem đã chọn đúng dự án Snappy Drive chưa, rồi bấm Enable.</div></div><button class="btn btn-small" data-url="https://console.cloud.google.com/apis/library/drive.googleapis.com">Mở trang</button></li>
+                <li><div><b>Khai báo app</b><div class="w-sub">Bấm Get started. Tên app: Snappy Drive. Audience: chọn External. Điền email của bạn, bấm Create.</div></div><button class="btn btn-small" data-url="https://console.cloud.google.com/auth/overview">Mở trang</button></li>
+                <li><div><b>Cho phép tài khoản của bạn</b><div class="w-sub">Mục Test users: bấm Add users, nhập Gmail đang chứa ảnh, bấm Save.</div></div><button class="btn btn-small" data-url="https://console.cloud.google.com/auth/audience">Mở trang</button></li>
+                <li><div><b>Lấy file mã</b><div class="w-sub">Bấm Create client, chọn loại Desktop app, bấm Create rồi bấm Download JSON.</div></div><button class="btn btn-small" data-url="https://console.cloud.google.com/auth/clients">Mở trang</button></li>
+                <li><div><b>Đưa file vào app</b><div class="w-sub">Chọn file JSON vừa tải. Trình duyệt sẽ mở để đăng nhập; thấy cảnh báo “chưa xác minh” thì bấm Tiếp tục (hoặc Nâng cao → Đi tới Snappy Drive).</div></div><button id="btn-client-json" class="btn btn-primary btn-small">Chọn file JSON…</button></li>
+              </ol>
+              <p class="note pad">Làm đến đây thì cứ 7 ngày Google bắt đăng nhập lại một lần. Muốn khỏi: ở trang bước 4 bấm <b>Publish app</b>. Nếu nút bị mờ, Google đang đòi thêm link trang chủ và trang quyền riêng tư ở mục Branding.</p>
+              <p class="note pad">Dùng cả Google Photos thì bật thêm <button class="link-btn inline" data-url="https://console.cloud.google.com/apis/library/photoslibrary.googleapis.com">Photos Library API</button>, rồi bấm Kết nối ở dòng Google Photos.</p>
+              <details class="advanced">
+                <summary>Không có file JSON? Dán hai mã vào đây</summary>
+                <div class="cid-form">
+                  <input id="client-id" class="field" placeholder="Client ID (….apps.googleusercontent.com)" autocomplete="off" spellcheck="false">
+                  <input id="client-secret" class="field" type="password" placeholder="Client Secret" autocomplete="off">
+                  <button id="btn-client-id" class="btn btn-primary">Lưu và đăng nhập</button>
+                </div>
+              </details>
+            </details>
           </div>
+          <div class="card pad-card" id="tg-card">
+            <div class="cid-head"><h3>Thông báo Telegram</h3><span class="chip" id="tg-chip">Chưa kết nối</span></div>
+            <p class="cid-lead">Upload xong, bị dừng hay Google bắt đăng nhập lại là điện thoại báo ngay, kèm nút lấy link gửi khách. Nhắn lệnh cho bot để xem tiến độ hoặc tạm dừng từ xa.</p>
+            <div id="tg-setup">
+              <ol class="wizard">
+                <li><div><b>Tạo bot</b><div class="w-sub">Trong BotFather gõ <code>/newbot</code>, đặt tên (ví dụ Snappy Drive) và tên đăng nhập kết thúc bằng <code>bot</code>. BotFather gửi lại một mã dạng <code>123456789:AA…</code></div></div><button class="btn btn-small" data-url="https://t.me/BotFather">Mở BotFather</button></li>
+                <li><div><b>Dán mã bot</b><div class="w-sub" id="tg-token-sub">Mã chỉ cất trong Keychain của máy này, không gửi đi đâu khác ngoài Telegram.</div></div><input id="tg-token" class="field tg-token" type="password" placeholder="Dán mã bot vào đây" autocomplete="off" spellcheck="false"></li>
+                <li><div><b>Chọn nơi nhận tin</b><div class="w-sub">Telegram mở ra: bấm <b>Start</b> (hoặc chọn nhóm có trợ lý) là xong.</div></div><div class="tg-btns"><button id="tg-connect-me" class="btn btn-primary btn-small">Nhận riêng tôi</button><button id="tg-connect-group" class="btn btn-small">Nhận trong nhóm</button></div></li>
+              </ol>
+              <div class="sheet-actions hidden" id="tg-back-row"><span class="spacer"></span><button id="tg-back" class="btn btn-small">Quay lại</button></div>
+              <div id="tg-wait" class="info hidden"><span class="spinner"></span> Đang chờ bạn bấm <b>Start</b> trong Telegram… <button id="tg-open-again" class="link-btn inline">Mở lại Telegram</button> · <button id="tg-cancel" class="link-btn inline">Huỷ</button></div>
+            </div>
+            <div id="tg-on" class="hidden">
+              <div class="group tg-top">
+                <div class="row"><div class="row-icon green">✓</div><div class="row-text"><div class="check-title" id="tg-where"></div><div class="check-detail" id="tg-detail"></div></div><button id="tg-test" class="btn btn-small">Gửi thử</button></div>
+              </div>
+              <div class="tg-cols">
+                <div>
+                  <div class="group-label">Báo khi</div>
+                  <div class="group" id="tg-events">
+                    <label class="row"><span class="row-label">Upload xong<span class="tg-sub">kèm nút lấy link gửi khách</span></span><input type="checkbox" class="switch" data-ev="done"></label>
+                    <label class="row"><span class="row-label">Upload bị dừng hoặc lỗi<span class="tg-sub">cả khi đứng yên 10 phút vì rớt mạng</span></span><input type="checkbox" class="switch" data-ev="error"></label>
+                    <label class="row"><span class="row-label">Google bắt đăng nhập lại<span class="tg-sub">và nhắc trước 1 ngày khi sắp tới hạn 7 ngày</span></span><input type="checkbox" class="switch" data-ev="auth"></label>
+                    <label class="row"><span class="row-label">Tiến độ upload<span class="tg-sub">một tin tự cập nhật mỗi phút, không kêu</span></span><input type="checkbox" class="switch" data-ev="progress"></label>
+                    <label class="row"><span class="row-label">Drive sắp đầy<span class="tg-sub">còn dưới 10% chỗ trống</span></span><input type="checkbox" class="switch" data-ev="quota"></label>
+                    <label class="row"><span class="row-label">Lọc ảnh khách chọn xong</span><input type="checkbox" class="switch" data-ev="filter"></label>
+                  </div>
+                </div>
+                <div>
+                  <div class="group-label">Tóm tắt và điều khiển</div>
+                  <div class="group">
+                    <label class="row"><span class="row-label">Tóm tắt cuối ngày<span class="tg-sub">chỉ gửi hôm nào có upload</span></span><input id="tg-daily-at" type="time" class="field field-mini tg-time"><input type="checkbox" class="switch" data-ev="daily"></label>
+                    <label class="row"><span class="row-label">Điều khiển từ điện thoại<span class="tg-sub">/trangthai, /link tên khách, /tamdung, /tieptuc…</span></span><input id="tg-commands" type="checkbox" class="switch"></label>
+                    <label class="row"><span class="row-label">Ẩn tên khách trong tin<span class="tg-sub">chỉ ghi “Khách 02/12”</span></span><input id="tg-hide" type="checkbox" class="switch"></label>
+                  </div>
+                </div>
+              </div>
+              <div class="sheet-actions">
+                <button id="tg-disconnect" class="link-btn danger">Ngắt kết nối</button>
+                <span class="spacer"></span>
+                <button id="tg-reconnect" class="btn btn-small">Đổi nơi nhận…</button>
+              </div>
+            </div>
+          </div>
+          <div class="version" id="version"></div>
         </div>
       </section>
 
@@ -468,6 +664,7 @@
     <div class="viewer-top">
       <div class="viewer-title"><span id="viewer-name"></span><span id="viewer-meta" class="viewer-meta"></span></div>
       <div class="viewer-tools">
+        <button id="viewer-pick" class="vbtn hidden">Chọn ảnh này (phím cách)</button>
         <button id="viewer-finder" class="vbtn">Hiện trong Finder</button>
         <button id="viewer-close" class="vbtn" aria-label="Đóng">✕</button>
       </div>
@@ -481,6 +678,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="renderer.js"></script>
+  <script src="album-ui.js"></script>
 </body>
 
 </html>

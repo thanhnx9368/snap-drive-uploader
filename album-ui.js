@@ -1,0 +1,176 @@
+// ─── Hộp thoại "Album cho khách" (Snappy Album) ─────────────────────────────
+// Dùng chung các hàm của renderer.js: $, toast, escapeHtml, currentHistoryId.
+'use strict';
+
+(() => {
+  const style = document.createElement('style');
+  style.textContent = `
+  .alb-back { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.35); display: grid; place-items: center; }
+  .alb-box { width: min(520px, calc(100vw - 40px)); max-height: calc(100vh - 60px); overflow: auto; background: var(--panel);
+    color: var(--text); border-radius: var(--r); box-shadow: var(--shadow-up); padding: 20px 22px; font: 14px/1.45 var(--font); }
+  .alb-box h3 { margin: 0 0 4px; font-size: 17px; }
+  .alb-sub { color: var(--text-3); margin: 0 0 14px; font-size: 13px; }
+  .alb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+  .alb-grid .full { grid-column: 1 / -1; }
+  .alb-box label.f { display: block; font-size: 12px; color: var(--text-2); margin-bottom: 4px; }
+  .alb-box input[type=text], .alb-box input[type=date], .alb-box input[type=password], .alb-box select {
+    width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--line-2); border-radius: var(--r-s);
+    background: var(--field); color: var(--text); font: inherit; }
+  .alb-check { display: flex; gap: 8px; align-items: center; font-size: 13px; margin-top: 2px; }
+  .alb-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
+  .alb-link { font-family: var(--mono); font-size: 12px; background: var(--sunken); border-radius: var(--r-s); padding: 8px 10px; word-break: break-all; }
+  .alb-err { color: var(--red); background: var(--red-soft); border-radius: var(--r-s); padding: 8px 10px; margin-top: 12px; font-size: 13px; }
+  .alb-ok { color: var(--green); background: var(--green-soft); border-radius: var(--r-s); padding: 8px 10px; margin-bottom: 12px; font-size: 13px; }
+  `;
+  document.head.appendChild(style);
+
+  const esc = (s) => (typeof escapeHtml === 'function' ? escapeHtml(String(s ?? '')) : String(s ?? ''));
+  const money = (n) => `${Math.round(n / 1000).toLocaleString('vi-VN')}k`;
+  let catalog = null;
+  let back = null;
+
+  function close() { if (back) { back.remove(); back = null; } }
+
+  function show(html) {
+    if (!back) {
+      back = document.createElement('div');
+      back.className = 'alb-back';
+      back.addEventListener('mousedown', (e) => { if (e.target === back) close(); });
+      document.body.appendChild(back);
+    }
+    back.innerHTML = `<div class="alb-box">${html}</div>`;
+    return back.firstElementChild;
+  }
+
+  function busy(btn, text) { btn.disabled = true; btn.dataset.label = btn.innerHTML; btn.innerHTML = text; }
+  function unbusy(btn) { btn.disabled = false; btn.innerHTML = btn.dataset.label || btn.innerHTML; }
+
+  // ── chưa kết nối: dán token ──
+  function connectView(historyId, message) {
+    const box = show(`
+      <h3>Kết nối Snappy Album</h3>
+      <p class="alb-sub">Dán token kết nối (lấy ở file <code>apps/api/.env</code> của dự án snappy-album, dòng SNAPPY_DRIVE_TOKEN). Token được cất trong Keychain của máy.</p>
+      <label class="f">Token</label>
+      <input type="password" id="alb-token" autocomplete="off">
+      ${message ? `<div class="alb-err">${esc(message)}</div>` : ''}
+      <div class="alb-actions">
+        <button class="btn" id="alb-cancel">Huỷ</button>
+        <button class="btn btn-primary" id="alb-connect">Kết nối</button>
+      </div>`);
+    box.querySelector('#alb-cancel').onclick = close;
+    box.querySelector('#alb-token').focus();
+    box.querySelector('#alb-connect').onclick = async (e) => {
+      busy(e.currentTarget, 'Đang kiểm tra…');
+      const r = await window.api.albumConnect(box.querySelector('#alb-token').value);
+      if (!r.success) return connectView(historyId, r.message);
+      toast('Đã kết nối Snappy Album');
+      openAlbumDialog(historyId);
+    };
+  }
+
+  // ── đã có album ──
+  function albumView(historyId, a, note) {
+    const box = show(`
+      ${note ? `<div class="alb-ok">${esc(note)}</div>` : ''}
+      <h3>${esc(a.title)}</h3>
+      <p class="alb-sub">${a.photoCount} ảnh · lưu đến ${esc(String(a.expiresAt).split('-').reverse().join('/'))}</p>
+      <div class="alb-link">${esc(a.url)}</div>
+      <div class="alb-actions">
+        <button class="btn" id="alb-sync">Đồng bộ lại ảnh</button>
+        <button class="btn" id="alb-admin">Quản lý</button>
+        <button class="btn" id="alb-open">Mở album</button>
+        <button class="btn btn-primary" id="alb-copy">Copy link cho khách</button>
+      </div>`);
+    box.querySelector('#alb-copy').onclick = async () => { await window.api.copyText(a.url); toast('Đã copy link album'); };
+    box.querySelector('#alb-open').onclick = () => window.api.openUrl(a.url);
+    box.querySelector('#alb-admin').onclick = () => window.api.openUrl(a.adminUrl);
+    box.querySelector('#alb-sync').onclick = async (e) => {
+      busy(e.currentTarget, 'Đang đồng bộ…');
+      const r = await window.api.albumSync(historyId);
+      if (!r.success) { unbusy(e.currentTarget); toast(r.message, 4000); return; }
+      albumView(historyId, r.album, `Đã đồng bộ: ${r.album.photoCount} ảnh`);
+    };
+  }
+
+  // ── tạo album ──
+  function createView(historyId, s, message) {
+    const pk = catalog.packages;
+    const box = show(`
+      <h3>Tạo album cho khách</h3>
+      <p class="alb-sub">Thư mục “${esc(s.folderName)}” · ${s.photoCount} ảnh. Thư mục sẽ được bật “ai có link đều xem được”.</p>
+      <div class="alb-grid">
+        <div class="full"><label class="f">Tên album (khách thấy)</label><input type="text" id="alb-title" value="${esc(s.title)}"></div>
+        <div><label class="f">Ngày chụp</label><input type="date" id="alb-date" value="${esc(s.shootDate || new Date().toISOString().slice(0, 10))}"></div>
+        <div><label class="f">SĐT khách (tuỳ chọn)</label><input type="text" id="alb-phone" placeholder="0912345678"></div>
+        <div class="full"><label class="f">Gói</label>
+          <select id="alb-pkg">${pk.map((p) => `<option value="${p.code}">${esc(p.name)} — ${money(p.price)} · ${p.edits} ảnh chỉnh · mịn da ${p.skin === 'gift' ? 'tặng' : p.skin === 'buyable' ? 'mua 300k' : 'không'}</option>`).join('')}</select>
+        </div>
+        <div class="full">
+          <label class="alb-check"><input type="checkbox" id="alb-skin"> <span id="alb-skin-label">Khách đã mua mịn da (300k)</span></label>
+          <label class="alb-check"><input type="checkbox" id="alb-early"> ${esc(catalog.earlyDelivery.name)} (+${money(catalog.earlyDelivery.price)})</label>
+        </div>
+        <div><label class="f">Lưu ảnh</label>
+          <select id="alb-store">${catalog.storagePlans.map((p) => `<option value="${p.code}">${esc(p.label)}${p.price ? ` (+${money(p.price)})` : ''}</option>`).join('')}</select>
+        </div>
+        <div><label class="f">Mã PIN (tuỳ chọn)</label><input type="text" id="alb-pin" inputmode="numeric" maxlength="8" placeholder="4–8 số"></div>
+      </div>
+      ${message ? `<div class="alb-err">${esc(message)}</div>` : ''}
+      <div class="alb-actions">
+        <button class="btn" id="alb-cancel">Huỷ</button>
+        <button class="btn btn-primary" id="alb-create">Tạo album ${s.photoCount} ảnh</button>
+      </div>`);
+    const $b = (id) => box.querySelector(id);
+    const pkgSel = $b('#alb-pkg');
+    pkgSel.value = pk.find((p) => p.code === 'cao-cap') ? 'cao-cap' : pk[0].code;
+    const syncSkin = () => {
+      const p = pk.find((x) => x.code === pkgSel.value);
+      const skin = $b('#alb-skin');
+      skin.disabled = p.skin !== 'buyable';
+      if (p.skin === 'gift') skin.checked = true;
+      if (p.skin === 'none') skin.checked = false;
+      $b('#alb-skin-label').textContent = p.skin === 'gift' ? 'Mịn da: gói đã tặng' : p.skin === 'none' ? 'Mịn da: gói này không mua được' : 'Khách đã mua mịn da (300k)';
+    };
+    pkgSel.onchange = syncSkin;
+    syncSkin();
+    $b('#alb-cancel').onclick = close;
+    $b('#alb-create').onclick = async (e) => {
+      const form = {
+        title: $b('#alb-title').value.trim(),
+        shootDate: $b('#alb-date').value,
+        packageCode: pkgSel.value,
+        hasSkin: $b('#alb-skin').checked,
+        earlyDelivery: $b('#alb-early').checked,
+        storagePlan: $b('#alb-store').value,
+        customerPhone: $b('#alb-phone').value.trim() || null,
+        pin: $b('#alb-pin').value.trim() || null,
+      };
+      if (!form.title) { toast('Nhập tên album'); return; }
+      busy(e.currentTarget, 'Đang tạo album…');
+      const r = await window.api.albumCreate(historyId, form);
+      if (r.cancelled) { unbusy(e.currentTarget); return; }
+      if (!r.success) return createView(historyId, { ...s, title: form.title, shootDate: form.shootDate }, r.message);
+      albumView(historyId, r.album, 'Đã tạo album và copy link — dán gửi khách qua Zalo');
+    };
+  }
+
+  async function openAlbumDialog(historyId) {
+    if (!historyId) { toast('Chưa có buổi upload nào'); return; }
+    show('<p class="alb-sub" style="margin:0">Đang kết nối Snappy Album…</p>');
+    const st = await window.api.albumStatus();
+    if (!st.connected) return connectView(historyId);
+    if (!catalog) {
+      const c = await window.api.albumCatalog();
+      if (!c.success) return c.message && /token|kết nối/i.test(c.message) ? connectView(historyId, c.message) : (close(), toast(c.message, 4500));
+      catalog = c;
+    }
+    const r = await window.api.albumPrepare(historyId);
+    if (!r.success) { close(); toast(r.message, 4500); return; }
+    if (r.album) return albumView(historyId, r.album);
+    createView(historyId, r.suggest);
+  }
+
+  window.openAlbumDialog = openAlbumDialog;
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  const doneBtn = document.getElementById('btn-album');
+  if (doneBtn) doneBtn.addEventListener('click', () => openAlbumDialog(currentHistoryId));
+})();
