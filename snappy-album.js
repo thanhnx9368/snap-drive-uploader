@@ -125,7 +125,7 @@ function register(deps) {
       const a = await call('POST', '/albums', { ...form, folderId: h.driveFolderId });
       h.album = { id: a.id, slug: a.slug, url: a.url, title: a.title };
       persistHistory();
-      copyText(a.url);
+      copyText(a.customerMessage || a.url);
       sendLog(`📸 Đã tạo album “${a.title}” (${a.photoCount} ảnh): ${a.url}`, 'success');
       return { success: true, album: a };
     } catch (e) {

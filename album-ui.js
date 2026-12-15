@@ -18,6 +18,8 @@
     background: var(--field); color: var(--text); font: inherit; }
   .alb-check { display: flex; gap: 8px; align-items: center; font-size: 13px; margin-top: 2px; }
   .alb-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
+  .alb-msg { width: 100%; box-sizing: border-box; min-height: 190px; resize: vertical; font: inherit; font-size: 13px; line-height: 1.45;
+    background: var(--sunken); color: inherit; border: 1px solid var(--line-2); border-radius: var(--r-s); padding: 8px 10px; margin-top: 10px; }
   .alb-link { font-family: var(--mono); font-size: 12px; background: var(--sunken); border-radius: var(--r-s); padding: 8px 10px; word-break: break-all; }
   .alb-err { color: var(--red); background: var(--red-soft); border-radius: var(--r-s); padding: 8px 10px; margin-top: 12px; font-size: 13px; }
   .alb-face { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-2); }
@@ -80,15 +82,18 @@
       <h3>${esc(a.title)}</h3>
       <p class="alb-sub">${a.photoCount} ảnh · lưu đến ${esc(String(a.expiresAt).split('-').reverse().join('/'))}</p>
       <div class="alb-link">${esc(a.url)}</div>
+      ${a.customerMessage ? `<label class="f" style="margin-top:12px">Tin nhắn gửi khách (sửa được trước khi copy)</label><textarea class="alb-msg" id="alb-msg">${esc(a.customerMessage)}</textarea>` : ''}
       <div class="alb-actions">
         <button class="btn" id="alb-sync">Đồng bộ lại ảnh</button>
         <button class="btn" id="alb-admin">Quản lý</button>
         <button class="btn" id="alb-open">Mở album</button>
-        <button class="btn btn-primary" id="alb-copy">Copy link cho khách</button>
+        ${a.customerMessage ? '<button class="btn" id="alb-copy">Copy link</button><button class="btn btn-primary" id="alb-copy-msg">Copy tin nhắn gửi khách</button>' : '<button class="btn btn-primary" id="alb-copy">Copy link cho khách</button>'}
       </div>
       ${faceSection(a)}`);
     wireFaces(box, historyId, a);
     box.querySelector('#alb-copy').onclick = async () => { await window.api.copyText(a.url); toast('Đã copy link album'); };
+    const msgBtn = box.querySelector('#alb-copy-msg');
+    if (msgBtn) msgBtn.onclick = async () => { await window.api.copyText(box.querySelector('#alb-msg').value); toast('Đã copy tin nhắn, dán vào Zalo cho khách'); };
     box.querySelector('#alb-open').onclick = () => window.api.openUrl(a.url);
     box.querySelector('#alb-admin').onclick = () => window.api.openUrl(a.adminUrl);
     box.querySelector('#alb-sync').onclick = async (e) => {
@@ -237,7 +242,7 @@
       const r = await window.api.albumCreate(historyId, form);
       if (r.cancelled) { unbusy(e.currentTarget); return; }
       if (!r.success) return createView(historyId, { ...s, title: form.title, shootDate: form.shootDate, faceSearch: form.faceSearch }, r.message);
-      albumView(historyId, r.album, 'Đã tạo album và copy link — dán gửi khách qua Zalo');
+      albumView(historyId, r.album, r.album.customerMessage ? 'Đã tạo album và copy tin nhắn gửi khách (có link) — dán vào Zalo' : 'Đã tạo album và copy link — dán gửi khách qua Zalo');
       if (form.faceSearch) scanFaces(historyId);
     };
   }
