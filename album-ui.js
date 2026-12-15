@@ -199,7 +199,7 @@
           <select id="alb-store">${catalog.storagePlans.map((p) => `<option value="${p.code}">${esc(p.label)}${p.price ? ` (+${money(p.price)})` : ''}</option>`).join('')}</select>
         </div>
         <div><label class="f">Mã PIN (tuỳ chọn)</label><input type="text" id="alb-pin" inputmode="numeric" maxlength="8" placeholder="4–8 số"></div>
-        <div class="full"><label class="alb-check"><input type="checkbox" id="alb-face"> Khách đồng ý tìm ảnh theo khuôn mặt (quét ngay sau khi tạo)</label></div>
+        <div class="full"><label class="alb-check"><input type="checkbox" id="alb-face" ${s.faceSearch === false ? '' : 'checked'}> Khách đồng ý tìm ảnh theo khuôn mặt (quét ngay sau khi tạo)</label></div>
       </div>
       ${message ? `<div class="alb-err">${esc(message)}</div>` : ''}
       <div class="alb-actions">
@@ -236,7 +236,7 @@
       busy(e.currentTarget, 'Đang tạo album…');
       const r = await window.api.albumCreate(historyId, form);
       if (r.cancelled) { unbusy(e.currentTarget); return; }
-      if (!r.success) return createView(historyId, { ...s, title: form.title, shootDate: form.shootDate }, r.message);
+      if (!r.success) return createView(historyId, { ...s, title: form.title, shootDate: form.shootDate, faceSearch: form.faceSearch }, r.message);
       albumView(historyId, r.album, 'Đã tạo album và copy link — dán gửi khách qua Zalo');
       if (form.faceSearch) scanFaces(historyId);
     };
