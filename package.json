@@ -37,10 +37,13 @@
       "renderer.js",
       "album-ui.js",
       "snappy-album.js",
+      "face-scan.js",
       "index.html",
       "styles.css",
       "assets/icon.png",
-      "assets/logo-mark.png"
+      "assets/logo-mark.png",
+      "!node_modules/onnxruntime-node/bin/napi-v*/linux/**",
+      "!node_modules/onnxruntime-node/bin/napi-v*/win32/**"
     ],
     "mac": {
       "category": "public.app-category.utilities",
@@ -64,6 +67,12 @@
           "path": "/Applications"
         }
       ]
-    }
+    },
+    "asarUnpack": [
+      "node_modules/onnxruntime-node/bin/**"
+    ]
+  },
+  "dependencies": {
+    "onnxruntime-node": "^1.31.1"
   }
 }

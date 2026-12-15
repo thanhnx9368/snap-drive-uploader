@@ -59,6 +59,10 @@ contextBridge.exposeInMainWorld('api', {
   albumPrepare: (historyId) => ipcRenderer.invoke('album-prepare', historyId),
   albumCreate: (historyId, form) => ipcRenderer.invoke('album-create', historyId, form),
   albumSync: (historyId) => ipcRenderer.invoke('album-sync', historyId),
+  albumFaceConsent: (historyId, enabled) => ipcRenderer.invoke('album-face-consent', historyId, enabled),
+  albumFacesScan: (historyId) => ipcRenderer.invoke('album-faces-scan', historyId),
+  albumFacesCancel: () => ipcRenderer.invoke('album-faces-cancel'),
+  onAlbumFacesProgress: (callback) => ipcRenderer.on('album-faces-progress', (_, data) => callback(data)),
 
   // Duyệt thư mục trên máy
   browsePlaces: () => ipcRenderer.invoke('browse-places'),

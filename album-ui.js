@@ -20,6 +20,11 @@
   .alb-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
   .alb-link { font-family: var(--mono); font-size: 12px; background: var(--sunken); border-radius: var(--r-s); padding: 8px 10px; word-break: break-all; }
   .alb-err { color: var(--red); background: var(--red-soft); border-radius: var(--r-s); padding: 8px 10px; margin-top: 12px; font-size: 13px; }
+  .alb-face { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-2); }
+  .alb-face h4 { margin: 0 0 4px; font-size: 14px; }
+  .alb-face .alb-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .alb-prog { height: 6px; background: var(--sunken); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+  .alb-prog > i { display: block; height: 100%; width: 0; background: var(--accent, var(--green)); transition: width .2s; }
   .alb-ok { color: var(--green); background: var(--green-soft); border-radius: var(--r-s); padding: 8px 10px; margin-bottom: 12px; font-size: 13px; }
   `;
   document.head.appendChild(style);
@@ -80,7 +85,9 @@
         <button class="btn" id="alb-admin">Quản lý</button>
         <button class="btn" id="alb-open">Mở album</button>
         <button class="btn btn-primary" id="alb-copy">Copy link cho khách</button>
-      </div>`);
+      </div>
+      ${faceSection(a)}`);
+    wireFaces(box, historyId, a);
     box.querySelector('#alb-copy').onclick = async () => { await window.api.copyText(a.url); toast('Đã copy link album'); };
     box.querySelector('#alb-open').onclick = () => window.api.openUrl(a.url);
     box.querySelector('#alb-admin').onclick = () => window.api.openUrl(a.adminUrl);
@@ -90,6 +97,85 @@
       if (!r.success) { unbusy(e.currentTarget); toast(r.message, 4000); return; }
       albumView(historyId, r.album, `Đã đồng bộ: ${r.album.photoCount} ảnh`);
     };
+  }
+
+  // ── tìm ảnh theo khuôn mặt (#26) ──
+  const vnTime = (t) => (t ? new Date(String(t).replace(' ', 'T') + 'Z').toLocaleString('vi-VN') : '');
+  function faceSection(a) {
+    if (a.faceSearch === undefined) return '';
+    if (!a.faceSearch) {
+      return `<div class="alb-face"><h4>Tìm ảnh theo khuôn mặt</h4>
+        <p class="alb-sub" style="margin:0">Khách chạm vào khuôn mặt để lọc ảnh có người đó. Chỉ bật khi khách đã đồng ý (NĐ 13/2023).</p>
+        <div class="alb-row"><label class="alb-check"><input type="checkbox" id="alb-face-ok"> Khách đã đồng ý nhận diện khuôn mặt</label>
+        <button class="btn" id="alb-face-on" disabled>Bật &amp; quét</button></div></div>`;
+    }
+    return `<div class="alb-face"><h4>Tìm ảnh theo khuôn mặt · đang bật</h4>
+      <p class="alb-sub" style="margin:0" id="alb-face-msg">${a.facesAt ? `Đã gửi kết quả lúc ${esc(vnTime(a.facesAt))}. Quét lại sẽ thay kết quả cũ (mất phần đã ẩn / đặt tên / gộp trong admin).` : 'Chưa quét. Quét chạy trên máy này (~1 phút / 150 ảnh), chỉ gửi ảnh mặt nhỏ, không gửi vân mặt.'}</p>
+      <div class="alb-prog" id="alb-face-prog" hidden><i></i></div>
+      <div class="alb-row"><button class="btn btn-primary" id="alb-face-scan">${a.facesAt ? 'Quét lại' : 'Quét khuôn mặt & gửi'}</button>
+      <button class="btn" id="alb-face-stop" style="display:none">Dừng</button>
+      <button class="btn" id="alb-face-off">Tắt (xoá dữ liệu khuôn mặt)</button></div></div>`;
+  }
+
+  let faceListener = null;
+  function wireFaces(box, historyId, a) {
+    const $f = (id) => box.querySelector(id);
+    const ok = $f('#alb-face-ok');
+    if (ok) {
+      ok.onchange = () => { $f('#alb-face-on').disabled = !ok.checked; };
+      $f('#alb-face-on').onclick = async (e) => {
+        busy(e.currentTarget, 'Đang bật…');
+        const r = await window.api.albumFaceConsent(historyId, true);
+        if (!r.success) { unbusy(e.currentTarget); toast(r.message, 4500); return; }
+        albumView(historyId, r.album);
+        scanFaces(historyId);
+      };
+      return;
+    }
+    if (!$f('#alb-face-scan')) return;
+    $f('#alb-face-scan').onclick = () => scanFaces(historyId);
+    $f('#alb-face-stop').onclick = () => window.api.albumFacesCancel();
+    $f('#alb-face-off').onclick = async (e) => {
+      if (!confirm('Tắt tìm khuôn mặt và XOÁ dữ liệu khuôn mặt của album này trên web?')) return;
+      busy(e.currentTarget, 'Đang tắt…');
+      const r = await window.api.albumFaceConsent(historyId, false);
+      if (!r.success) { unbusy(e.currentTarget); toast(r.message, 4500); return; }
+      albumView(historyId, r.album, 'Đã tắt và xoá dữ liệu khuôn mặt');
+    };
+  }
+
+  async function scanFaces(historyId) {
+    const box = back?.firstElementChild;
+    const $f = (id) => box?.querySelector(id);
+    const msg = $f('#alb-face-msg'), prog = $f('#alb-face-prog'), bar = prog?.firstElementChild;
+    const scanBtn = $f('#alb-face-scan');
+    if (scanBtn) busy(scanBtn, 'Đang quét…');
+    const off = $f('#alb-face-off'), stop = $f('#alb-face-stop');
+    if (off) off.style.display = 'none';
+    if (stop) stop.style.display = '';
+    prog?.removeAttribute('hidden');
+    if (!faceListener) {
+      faceListener = true;
+      window.api.onAlbumFacesProgress((d) => {
+        const b = back?.firstElementChild;
+        const m = b?.querySelector('#alb-face-msg'), i = b?.querySelector('#alb-face-prog > i');
+        if (!m || !i) return;
+        if (d.phase === 'model') { m.textContent = `Đang tải mô hình nhận diện (1 lần): ${Math.round(d.ratio * 100)}%`; i.style.width = `${d.ratio * 100}%`; }
+        if (d.phase === 'scan') { m.textContent = `Đang quét ${d.done}/${d.total} ảnh · ${d.faces} khuôn mặt`; i.style.width = `${(d.done / d.total) * 100}%`; }
+        if (d.phase === 'upload') m.textContent = 'Đang gom nhóm và gửi lên album…';
+      });
+    }
+    if (msg) msg.textContent = 'Đang chuẩn bị…';
+    if (bar) bar.style.width = '0';
+    const r = await window.api.albumFacesScan(historyId);
+    if (!r.success) {
+      const p = await window.api.albumPrepare(historyId);
+      if (p.success && p.album) albumView(historyId, p.album);
+      toast(r.message, 5000);
+      return;
+    }
+    const s = r.stats, res = r.result;
+    albumView(historyId, r.album, `Đã gửi ${res.people} người (${s.faces} khuôn mặt / ${s.images} ảnh, ${s.seconds}s)${res.unmatchedCount ? ` · ${res.unmatchedCount} ảnh không có trên album` : ''}. Vào Quản lý để ẩn nhóm ảnh in / khách lạ, đặt tên, gộp.`);
   }
 
   // ── tạo album ──
@@ -113,6 +199,7 @@
           <select id="alb-store">${catalog.storagePlans.map((p) => `<option value="${p.code}">${esc(p.label)}${p.price ? ` (+${money(p.price)})` : ''}</option>`).join('')}</select>
         </div>
         <div><label class="f">Mã PIN (tuỳ chọn)</label><input type="text" id="alb-pin" inputmode="numeric" maxlength="8" placeholder="4–8 số"></div>
+        <div class="full"><label class="alb-check"><input type="checkbox" id="alb-face"> Khách đồng ý tìm ảnh theo khuôn mặt (quét ngay sau khi tạo)</label></div>
       </div>
       ${message ? `<div class="alb-err">${esc(message)}</div>` : ''}
       <div class="alb-actions">
@@ -143,6 +230,7 @@
         storagePlan: $b('#alb-store').value,
         customerPhone: $b('#alb-phone').value.trim() || null,
         pin: $b('#alb-pin').value.trim() || null,
+        faceSearch: $b('#alb-face').checked,
       };
       if (!form.title) { toast('Nhập tên album'); return; }
       busy(e.currentTarget, 'Đang tạo album…');
@@ -150,6 +238,7 @@
       if (r.cancelled) { unbusy(e.currentTarget); return; }
       if (!r.success) return createView(historyId, { ...s, title: form.title, shootDate: form.shootDate }, r.message);
       albumView(historyId, r.album, 'Đã tạo album và copy link — dán gửi khách qua Zalo');
+      if (form.faceSearch) scanFaces(historyId);
     };
   }
 

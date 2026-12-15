@@ -533,6 +533,7 @@ ipcMain.handle('public-link', (_, historyId) => publicLinkFor(historyId));
 const snappyAlbum = require('./snappy-album').register({
   ipcMain, safeStorage, loadSettings, saveSettings, send, publicLinkFor, sendLog,
   copyText: (t) => clipboard.writeText(t),
+  nativeImage, userData: app.getPath('userData'),
 });
 
 ipcMain.handle('select-folder', async () => {

@@ -16,9 +16,11 @@ const FOLDER_ID_RE = /^[A-Za-z0-9_-]{10,}$/;
  * @param {(historyId: string) => Promise<{success: boolean, url?: string, cancelled?: boolean, message?: string}>} deps.publicLinkFor
  * @param {(msg: string, level?: string) => void} deps.sendLog
  * @param {(text: string) => void} deps.copyText
+ * @param {Electron.NativeImage} [deps.nativeImage] để quét khuôn mặt
+ * @param {string} [deps.userData] thư mục dữ liệu app (lưu mô hình nhận diện)
  */
 function register(deps) {
-  const { ipcMain, safeStorage, loadSettings, saveSettings, send, publicLinkFor, sendLog, copyText } = deps;
+  const { ipcMain, safeStorage, loadSettings, saveSettings, send, publicLinkFor, sendLog, copyText, nativeImage, userData } = deps;
 
   const conf = () => {
     const s = loadSettings();
@@ -161,6 +163,64 @@ function register(deps) {
       sendLog(`⚠️ Chưa cập nhật được album: ${e.message}`, 'warn');
     }
   }
+
+  // ── Tìm ảnh theo khuôn mặt (#26): quét trên máy này, chỉ gửi ảnh mặt nhỏ + danh sách ảnh ──
+  let faceJob = null; // { historyId, cancelled }
+
+  /** Bật / tắt tìm khuôn mặt (= khách đồng ý). Tắt thì máy chủ xoá dữ liệu khuôn mặt. */
+  ipcMain.handle('album-face-consent', async (_, historyId, enabled) => {
+    const h = findHistory(historyId);
+    if (!h?.album) return { success: false, message: 'Buổi này chưa có album' };
+    try {
+      return { success: true, album: await call('POST', `/albums/${h.album.id}/face-search`, { enabled: !!enabled }) };
+    } catch (e) {
+      return fail(e);
+    }
+  });
+
+  ipcMain.handle('album-faces-cancel', () => {
+    if (faceJob) faceJob.cancelled = true;
+    return { success: true };
+  });
+
+  /** Quét thư mục ảnh của buổi upload → gom người → gửi lên album (thay kết quả cũ). */
+  ipcMain.handle('album-faces-scan', async (_, historyId) => {
+    const h = findHistory(historyId);
+    if (!h?.album) return { success: false, message: 'Buổi này chưa có album' };
+    if (faceJob) return { success: false, message: 'Đang quét một album khác, đợi xong đã' };
+    if (!nativeImage || !userData) return { success: false, message: 'Bản app này chưa hỗ trợ quét khuôn mặt' };
+    const fs = require('fs');
+    if (!h.folderPath || !fs.existsSync(h.folderPath)) return { success: false, message: `Không thấy thư mục ảnh trên máy: ${h.folderPath || '?'}` };
+    const job = (faceJob = { historyId, cancelled: false });
+    const progress = (data) => send('album-faces-progress', { historyId, ...data });
+    try {
+      const album = await call('GET', `/albums/by-folder/${encodeURIComponent(h.driveFolderId)}`);
+      if (!album.faceSearch) throw new Error('Album chưa bật tìm khuôn mặt (cần khách đồng ý)');
+      const fsc = require('./face-scan');
+      let modelDir = fsc.findModelDir(userData);
+      if (!modelDir) {
+        sendLog('🧠 Tải mô hình nhận diện khuôn mặt (~280MB, chỉ 1 lần)…', 'info');
+        modelDir = await fsc.downloadModels(userData, (r) => progress({ phase: 'model', ratio: r }));
+      }
+      const files = fsc.listImages(h.folderPath);
+      if (!files.length) throw new Error('Thư mục không có ảnh JPG');
+      const ort = require('onnxruntime-node');
+      const { payload, stats } = await fsc.scanFolder({
+        ort, nativeImage, modelDir, files,
+        isCancelled: () => job.cancelled,
+        onProgress: (done, total, faces) => progress({ phase: 'scan', done, total, faces }),
+      });
+      progress({ phase: 'upload' });
+      const r = await call('PUT', `/albums/${album.id}/faces`, payload);
+      sendLog(`🙂 Album “${album.title}”: ${stats.faces} khuôn mặt → ${r.people} người (${stats.seconds}s)`, 'success');
+      return { success: true, stats, result: { people: r.people, links: r.links, unmatchedCount: r.unmatchedCount }, album: r.album };
+    } catch (e) {
+      return fail(e);
+    } finally {
+      faceJob = null;
+      progress({ phase: 'end' });
+    }
+  });
 
   return { onUploadDone };
 }
