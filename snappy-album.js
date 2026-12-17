@@ -95,14 +95,15 @@ function register(deps) {
         throw e;
       });
       if (existing) {
-        h.album = { id: existing.id, slug: existing.slug, url: existing.url, title: existing.title };
+        h.album = { id: existing.id, slug: existing.slug, url: existing.url, title: existing.title, hasEdited: existing.hasEdited, editedFolderId: existing.editedFolderId };
         persistHistory();
-        return { success: true, album: existing };
+        return { success: true, album: existing, finalFolderId: h.finalFolderId || null };
       }
       const info = await call('POST', '/drive/inspect', { folderId: h.driveFolderId }).catch(() => null);
       return {
         success: true,
         album: null,
+        finalFolderId: h.finalFolderId || null,
         suggest: {
           title: info?.suggestedTitle || h.driveName || h.folderName,
           shootDate: info?.suggestedShootDate || null,
@@ -122,12 +123,22 @@ function register(deps) {
     const share = await publicLinkFor(historyId);
     if (!share.success) return share.cancelled ? { success: false, cancelled: true } : { success: false, message: share.message };
     try {
-      const a = await call('POST', '/albums', { ...form, folderId: h.driveFolderId });
+      let a = await call('POST', '/albums', { ...form, folderId: h.driveFolderId });
       h.album = { id: a.id, slug: a.slug, url: a.url, title: a.title };
+      if (FOLDER_ID_RE.test(h.finalFolderId || '')) {
+        try {
+          const ed = await call('PUT', `/albums/${a.id}/edited`, { link: h.finalFolderId });
+          if (ed.album) a = ed.album;
+          h.album = { id: a.id, slug: a.slug, url: a.url, title: a.title, hasEdited: true, editedFolderId: h.finalFolderId };
+          sendLog(`✨ Đã gắn ${ed.total} ảnh Final vào album “${a.title}” (${ed.matched} ảnh so sánh Trước/Sau)`, 'success');
+        } catch (e) {
+          sendLog(`⚠️ Đã tạo album nhưng chưa đồng bộ được Final: ${e.message}`, 'warn');
+        }
+      }
       persistHistory();
       copyText(a.customerMessage || a.url);
       sendLog(`📸 Đã tạo album “${a.title}” (${a.photoCount} ảnh): ${a.url}`, 'success');
-      return { success: true, album: a };
+      return { success: true, album: a, finalFolderId: h.finalFolderId || null };
     } catch (e) {
       return fail(e);
     }
@@ -144,23 +155,66 @@ function register(deps) {
     }
   });
 
+  async function ensureAlbumId(h) {
+    let id = h.album?.id;
+    if (!id) {
+      const found = await call('GET', `/albums/by-folder/${encodeURIComponent(h.driveFolderId)}`).catch(() => null);
+      if (!found) return null;
+      h.album = { id: found.id, slug: found.slug, url: found.url, title: found.title, hasEdited: found.hasEdited, editedFolderId: found.editedFolderId };
+      persistHistory();
+      id = found.id;
+    }
+    return id;
+  }
+
+  async function syncEditedFor(historyId) {
+    const h = findHistory(historyId);
+    if (!h) throw new Error('Không tìm thấy buổi upload');
+    if (!FOLDER_ID_RE.test(h.finalFolderId || '')) throw new Error('Buổi này chưa có thư mục Final trên Drive');
+    const id = await ensureAlbumId(h);
+    if (!id) throw new Error('Buổi này chưa có album trên Snappy Album');
+    const r = await call('PUT', `/albums/${id}/edited`, { link: h.finalFolderId });
+    const a = r.album || h.album;
+    h.album = { id: a.id, slug: a.slug, url: a.url, title: a.title, hasEdited: true, editedFolderId: h.finalFolderId };
+    persistHistory();
+    return { total: r.total, matched: r.matched, album: a };
+  }
+
+  ipcMain.handle('album-sync-edited', async (_, historyId) => {
+    try {
+      const r = await syncEditedFor(historyId);
+      if (r.album?.editedCustomerMessage || r.album?.editedUrl) {
+        copyText(r.album.editedCustomerMessage || r.album.editedUrl);
+      }
+      return { success: true, ...r };
+    } catch (e) { return fail(e); }
+  });
+
   /** Gọi khi upload xong: thư mục đã có album → tự đồng bộ để khách thấy ảnh mới. */
   async function onUploadDone(historyId) {
     const h = historyId && findHistory(historyId);
     if (!h || !token() || h.target === 'photos' || !FOLDER_ID_RE.test(h.driveFolderId || '')) return;
     try {
-      let id = h.album?.id;
-      if (!id) {
-        const found = await call('GET', `/albums/by-folder/${encodeURIComponent(h.driveFolderId)}`).catch(() => null);
-        if (!found) return;
-        h.album = { id: found.id, slug: found.slug, url: found.url, title: found.title };
-        persistHistory();
-        id = found.id;
-      }
+      const id = await ensureAlbumId(h);
+      if (!id) return;
       const a = await call('POST', `/albums/${id}/sync`);
       sendLog(`🔄 Album “${a.title}” đã cập nhật: ${a.photoCount} ảnh`, 'info');
     } catch (e) {
       sendLog(`⚠️ Chưa cập nhật được album: ${e.message}`, 'warn');
+    }
+  }
+
+  /** Gọi khi upload Final xong: nếu đã có album trên Snappy Album → cập nhật link thư mục Final vào album. */
+  async function onFinalUploadDone(historyId) {
+    const h = historyId && findHistory(historyId);
+    if (!h || !token() || h.target === 'photos' || !FOLDER_ID_RE.test(h.finalFolderId || '')) return;
+    try {
+      const id = await ensureAlbumId(h);
+      if (!id) return;
+      const r = await syncEditedFor(historyId);
+      sendLog(`✨ Album “${r.album.title}” đã cập nhật ${r.total} ảnh Final (${r.matched} ảnh so sánh Trước/Sau)`, 'success');
+    } catch (e) {
+      sendLog(`⚠️ Chưa cập nhật được ảnh Final vào album: ${e.message}`, 'warn');
     }
   }
 
@@ -222,7 +276,7 @@ function register(deps) {
     }
   });
 
-  return { onUploadDone };
+  return { onUploadDone, onFinalUploadDone };
 }
 
 module.exports = { register };

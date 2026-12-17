@@ -13,6 +13,7 @@ const { DriveApi } = require('./drive-api');
 const downloads = require('./downloads');
 const photoFilter = require('./photo-filter');
 const { DriveFilter } = require('./drive-filter');
+const { previewReplace, moveOrphans, ensureFinalFolder, previewFinal, OLD_DIR } = require('./replace');
 const { Telegram } = require('./telegram');
 const { Notifier, mergePrefs } = require('./telegram-notify');
 const crypto = require('crypto');
@@ -48,9 +49,10 @@ let powerBlockId = null;
 let forceQuit = false;
 let tray = null;
 let currentHistoryId = null;
+let finalParentHistoryId = null;
 
 // ─── Settings & history (userData/settings.json) ─────────
-const SETTINGS_KEYS = ['theme', 'dismissedResume', 'guideSeen', 'viewMode', 'monthFolders', 'currentMonthId', 'driveRootId', 'driveRootName', 'byMonth', 'destMode', 'lastDriveLink', 'lastFolder', 'options', 'logOpen', 'target', 'browsePath', 'browseZoom', 'dlDest', 'speed', 'filterFolder', 'filterKind', 'filterSub', 'filterMode', 'filterResize', 'filterSource', 'filterLink', 'filterDest'];
+const SETTINGS_KEYS = ['theme', 'dismissedResume', 'guideSeen', 'viewMode', 'monthFolders', 'currentMonthId', 'driveRootId', 'driveRootName', 'byMonth', 'destMode', 'lastDriveLink', 'lastFolder', 'options', 'logOpen', 'target', 'browsePath', 'browseZoom', 'dlDest', 'speed', 'filterFolder', 'filterKind', 'filterSub', 'filterMode', 'filterResize', 'filterSource', 'filterLink', 'filterDest', 'filterZoom'];
 const MAX_HISTORY = 30;
 let settings = null;
 
@@ -81,6 +83,12 @@ function saveSettings() {
 }
 
 function updateHistory(patch, persist = false) {
+  if (finalParentHistoryId) {
+    const h = loadSettings().history.find((x) => x.id === finalParentHistoryId);
+    if (h) h.final = { ...(h.final || {}), ...patch };
+    if (persist) { saveSettings(); send('history-update', settings.history); }
+    return;
+  }
   if (!currentHistoryId) return;
   const h = loadSettings().history.find((x) => x.id === currentHistoryId);
   if (h) Object.assign(h, patch);
@@ -164,7 +172,7 @@ function registerImageProtocol() {
       const p = u.searchParams.get('p');
       if (!isAllowedFile(p) || !fs.existsSync(p)) return new Response('not found', { status: 404 });
       if (u.hostname === 'photo' && BROWSER_IMAGE.test(p)) return net.fetch(pathToFileURL(p).toString());
-      const size = u.hostname === 'photo' ? 2000 : Math.min(512, Math.max(64, parseInt(u.searchParams.get('s'), 10) || 256));
+      const size = u.hostname === 'photo' ? 2000 : Math.min(1024, Math.max(64, parseInt(u.searchParams.get('s'), 10) || 256));
       let buf = null;
       try { buf = await makeThumb(p, size); } catch { /* QuickLook không đọc được */ }
       if (!buf || !buf.length) {
@@ -393,7 +401,10 @@ function onDone(summary) {
   updateHistory({ onDrive: summary.onDrive, total: summary.total, uploaded: summary.sessionUploaded, ...(summary.failed ? {} : { completedAt: new Date().toISOString() }) }, true);
   send('upload-done', summary);
   if (notifier) { notifier.onDone(summary); setTimeout(checkGoogle, 5000); }
-  if (!summary.failed) snappyAlbum.onUploadDone(currentHistoryId);
+  if (!summary.failed) {
+    if (finalParentHistoryId) snappyAlbum.onFinalUploadDone(finalParentHistoryId);
+    else snappyAlbum.onUploadDone(currentHistoryId);
+  }
 
   if (Notification.isSupported()) {
     const extra = summary.conflicts ? ` · ${summary.conflicts} file trùng tên` : '';
@@ -429,6 +440,7 @@ function onStopped() {
   updateHistory({ endedAt: new Date().toISOString() }, true);
   if (notifier) notifier.onStopped(lastStats);
   currentHistoryId = null;
+  finalParentHistoryId = null;
   updateTray(null);
   cancelSleepTimer();
   uploader = null;
@@ -462,6 +474,69 @@ ipcMain.handle('save-settings', (_, patch) => {
   }
   saveSettings();
   return forRenderer(settings);
+});
+
+// ─── Thay ảnh buổi cũ bằng bản xuất mới (xem replace.js) ──
+const replaceTarget = (historyId) => {
+  const h = (loadSettings().history || []).find((x) => x.id === historyId);
+  if (!h || h.target === 'photos' || !FOLDER_ID_RE.test(h.driveFolderId || '')) throw new Error('Chỉ thay được ảnh của buổi lưu trên Google Drive');
+  return h;
+};
+ipcMain.handle('replace-preview', async (_, historyId, folder) => {
+  try {
+    const h = replaceTarget(historyId);
+    if (!isDir(folder)) return { success: false, message: 'Không mở được thư mục ảnh mới' };
+    if (path.resolve(folder) === path.resolve(h.folderPath || '')) return { success: false, message: 'Đây là thư mục ảnh cũ của buổi này. Hãy chọn thư mục vừa xuất lại từ Lightroom' };
+    return { success: true, ...(await previewReplace(driveApi, h.driveFolderId, folder)) };
+  } catch (e) { return { success: false, message: errText(e) }; }
+});
+ipcMain.handle('replace-prepare', async (_, historyId, folder, { moveOld = true } = {}) => {
+  try {
+    const h = replaceTarget(historyId);
+    if (!isDir(folder)) return { success: false, message: 'Không mở được thư mục ảnh mới' };
+    if (uploader && uploader.isBusy()) return { success: false, message: 'Đang tải lên buổi khác' };
+    let moved = 0;
+    if (moveOld) {
+      const p = await previewReplace(driveApi, h.driveFolderId, folder); // đọc lại ngay trước khi chuyển
+      ({ moved } = await moveOrphans(driveApi, h.driveFolderId, p.orphans));
+      if (moved) sendLog(`📦 Đã chuyển ${moved} ảnh cũ không còn trong bản mới vào “${OLD_DIR}”`, 'info');
+    }
+    return { success: true, moved };
+  } catch (e) { return { success: false, message: errText(e) }; }
+});
+
+// ─── Upload / tải lại ảnh Final vào thư mục con "Final" của buổi chính ──
+ipcMain.handle('final-preview', async (_, historyId, folder) => {
+  try {
+    const h = replaceTarget(historyId);
+    if (!isDir(folder)) return { success: false, message: 'Không mở được thư mục ảnh Final' };
+    if (path.resolve(folder) === path.resolve(h.folderPath || '')) return { success: false, message: 'Đây là thư mục ảnh gốc của buổi này. Hãy chọn thư mục ảnh đã chỉnh (Final)' };
+    return { success: true, ...(await previewFinal(driveApi, h.driveFolderId, h.finalFolderId || null, folder)) };
+  } catch (e) { return { success: false, message: errText(e) }; }
+});
+ipcMain.handle('final-prepare', async (_, historyId, folder, { moveOld = true } = {}) => {
+  try {
+    const h = replaceTarget(historyId);
+    if (!isDir(folder)) return { success: false, message: 'Không mở được thư mục ảnh Final' };
+    if (uploader && uploader.isBusy()) return { success: false, message: 'Đang tải lên buổi khác' };
+    const dir = await ensureFinalFolder(driveApi, h.driveFolderId, h.finalFolderId || null);
+    let finalLink = h.finalLink || '';
+    if (!finalLink || h.finalFolderId !== dir.id) {
+      try { finalLink = await driveApi.publicLink(dir.id); } catch { finalLink = `https://drive.google.com/drive/folders/${dir.id}`; }
+    }
+    let moved = 0;
+    if (moveOld && !dir.created) {
+      const p = await previewReplace(driveApi, dir.id, folder);
+      ({ moved } = await moveOrphans(driveApi, dir.id, p.orphans));
+      if (moved) sendLog(`📦 Đã chuyển ${moved} ảnh Final cũ không còn trong bản mới vào “${OLD_DIR}”`, 'info');
+    }
+    h.finalFolderId = dir.id;
+    h.finalLink = finalLink;
+    h.finalFolderPath = folder;
+    saveSettings();
+    send('history-update', settings.history);
+    return { success: true, finalFolderId: dir.id, finalLink, created: dir.created, moved };
+  } catch (e) { return { success: false, message: errText(e) }; }
 });
 
 ipcMain.handle('remove-history', (_, id) => {
@@ -985,7 +1060,14 @@ function initTelegram() {
       state: () => tgSettings().state || {},
       saveState: (patch) => { const t = tgSettings(); t.state = { ...(t.state || {}), ...patch }; saveSettings(); },
       history: () => loadSettings().history,
-      getJob: () => (uploader && currentHistoryId ? loadSettings().history.find((h) => h.id === currentHistoryId) : null),
+      getJob: () => {
+        if (!uploader) return null;
+        if (finalParentHistoryId) {
+          const p = loadSettings().history.find((h) => h.id === finalParentHistoryId);
+          return p ? { ...p, driveName: `${p.driveName || p.folderName} › Final`, link: uploader.driveLink, publicLink: p.finalLink || p.publicLink } : null;
+        }
+        return currentHistoryId ? loadSettings().history.find((h) => h.id === currentHistoryId) : null;
+      },
       getStats: () => (uploader ? lastStats : null),
       pause: () => { if (!uploader) return { ok: false }; uploader.pause(); return { ok: true }; },
       resume: () => { if (!uploader) return { ok: false }; uploader.resume(); return { ok: true }; },
@@ -1087,7 +1169,7 @@ ipcMain.handle('tg-disconnect', () => {
 // ─── IPC: Monitoring ─────────────────────────────────────
 ipcMain.handle('get-state', () => ({
   running: !!uploader,
-  historyId: currentHistoryId,
+  historyId: currentHistoryId || finalParentHistoryId,
   files: uploader ? uploader.getFileList() : [],
   config: currentConfig,
   stats: lastStats,
@@ -1150,6 +1232,34 @@ ipcMain.handle('start-monitoring', (_, config) => {
   if (prev.cumulativeUploaded > 0) sendLog(`📊 Phiên trước: đã upload ${prev.cumulativeUploaded}/${prev.localCount} file`, 'info');
 
   loadSettings();
+  const finalForHistoryId = typeof config.finalForHistoryId === 'string' ? config.finalForHistoryId : null;
+  if (finalForHistoryId) {
+    const parentH = settings.history.find((x) => x.id === finalForHistoryId);
+    if (!parentH) { stopUploader(); return { success: false, message: 'Không tìm thấy buổi gốc để gắn Final' }; }
+    finalParentHistoryId = finalForHistoryId;
+    currentHistoryId = null;
+    parentH.finalFolderId = currentConfig.folderId;
+    parentH.finalFolderPath = currentConfig.folderPath;
+    parentH.final = {
+      ...(parentH.final || {}),
+      folderId: currentConfig.folderId,
+      folderPath: currentConfig.folderPath,
+      link: uploader.driveLink,
+      startedAt: new Date().toISOString(),
+      endedAt: null,
+      completedAt: null,
+      uploaded: 0,
+      total: 0,
+      onDrive: 0,
+    };
+    saveSettings();
+    send('history-update', settings.history);
+    if (notifier) notifier.onStart({ ...parentH, driveName: `${parentH.driveName || parentH.folderName} › Final`, link: uploader.driveLink });
+    uploader.start();
+    startSpeedPolling();
+    return { success: true, historyId: finalParentHistoryId };
+  }
+  finalParentHistoryId = null;
   currentHistoryId = `job_${Date.now()}`;
   settings.history.unshift({
     id: currentHistoryId,

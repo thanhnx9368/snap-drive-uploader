@@ -12,6 +12,9 @@ App macOS tự động upload ảnh lên **Google Drive hoặc Google Photos nga
 - **Điều khiển từ điện thoại:** `/trangthai`, `/link tên khách`, `/homnay`, `/drive`, `/tamdung`, `/tieptuc`. Bot chỉ nghe đúng tài khoản hoặc nhóm đã kết nối
 - Mất mạng thì tin được giữ lại và gửi bù khi có mạng, ghi rõ giờ xảy ra. Mã bot cất trong Keychain của Mac
 - Có thể gửi vào nhóm có trợ lý, và ẩn tên khách trong tin
+- **Thay ảnh buổi cũ, giữ link (2.5.6):** Buổi đã tải lên → *Thay ảnh…* → chọn thư mục vừa xuất lại từ Lightroom. App so trước số ảnh thay / thêm / không còn, đè ảnh trùng tên ngay trong file cũ (giữ link, album giữ tim khách), ảnh cũ không còn thì chuyển vào `_Bản cũ` (không xoá), xong tự cập nhật album
+- **Tự chọn ảnh: phóng to lưới (2.5.5):** thanh trượt cỡ ảnh, chụm 2 ngón trên trackpad, hoặc ⌘+ / ⌘− (⌘0 về mặc định); ô to thì ảnh tự nét hơn, app nhớ cỡ đã chọn
+- **Lọc ảnh: duyệt thư mục ngay trong app (2.5.4):** bấm ô thư mục ở trang Lọc ảnh khách chọn sẽ mở trang duyệt có ảnh xem trước, rồi bấm *Lọc thư mục này*; vẫn có thể mở bằng hộp thoại Finder
 - **Nút Làm mới (2.5.3):** góc phải tiêu đề các trang Tải ảnh lên, Tải ảnh về, Lọc ảnh, Buổi đã tải lên, Cài đặt; hoặc bấm ⌘R ở bất kỳ trang nào
 - **Lọc ảnh ngay trên link Google Drive (2.5.2):** trang Lọc ảnh khách chọn → *Ảnh ở đâu: Link Google Drive*. Dán link thư mục thợ gửi + mã khách chọn, app chỉ tải đúng những ảnh đó về (không tải cả thư mục), chia nhóm như lọc thường, kèm log
 - **Tải ảnh về (2.5.1):** có nút *Tạm dừng* / *Tiếp tục* cho từng lượt; lịch sử tải về được giữ lại khi tắt hoặc cập nhật app; lượt đang tải dở lúc tắt app tự tải tiếp khi mở lại (chỉ tải phần còn thiếu)
@@ -175,6 +178,7 @@ npm run build:mac
 | `drive-api.js` | Gọi Google Drive theo ID: xoá, chia sẻ, thư mục tháng, tải file |
 | `test/` | Test tự động, chạy bằng `npm test` (không đụng Google Drive thật) |
 | `photo-filter.js` | Lọc ảnh khách chọn: đọc mã từ tin nhắn, tìm ảnh, chép ra thư mục Lọc |
+| `replace.js` | Thay ảnh buổi cũ bằng bản xuất mới: so với Drive, chuyển ảnh thừa vào `_Bản cũ` |
 | `drive-filter.js` | Lọc ngay trên link Google Drive: liệt kê thư mục Drive, khớp mã, chỉ tải ảnh được chọn |
 | `telegram.js` | Gọi Telegram Bot API: hàng đợi gửi bù, sửa tin tại chỗ, nhận lệnh (long polling), ghép đôi bằng mã `/start` |
 | `telegram-notify.js` | Chọn tin gì gửi lúc nào (xong, lỗi, đứng yên, đăng nhập, Drive đầy, tóm tắt ngày) và trả lời lệnh từ điện thoại |

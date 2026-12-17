@@ -76,7 +76,10 @@
   }
 
   // ── đã có album ──
-  function albumView(historyId, a, note) {
+  function albumView(historyId, a, note, finalFolderId) {
+    const hasFinal = !!(finalFolderId || a.editedFolderId);
+    const editedUrl = a.editedUrl || (a.editedFolderId && a.url ? `${a.url.replace(/\/+$/, '')}/edited` : '');
+    const editedMsg = a.editedCustomerMessage || (editedUrl ? `Dạ Snappy gửi ba mẹ bộ ảnh đã chỉnh sửa hoàn thiện ạ ❤️\n\n👉 Link xem & tải ảnh đã chỉnh: ${editedUrl}\n\n✨ Ba mẹ bấm vào từng ảnh (hoặc nút "So sánh") để kéo xem Trước / Sau khi chỉnh, rồi tải ảnh gốc nét nhất về máy nhé.\n💬 Ba mẹ kiểm tra giúp Snappy xem đã ưng ý chưa ạ? Nếu cần chỉnh thêm hoặc hỗ trợ gì, ba mẹ cứ nhắn lại cho Snappy nha ❤️` : '');
     const box = show(`
       ${note ? `<div class="alb-ok">${esc(note)}</div>` : ''}
       <h3>${esc(a.title)}</h3>
@@ -85,10 +88,24 @@
       ${a.customerMessage ? `<label class="f" style="margin-top:12px">Tin nhắn gửi khách (sửa được trước khi copy)</label><textarea class="alb-msg" id="alb-msg">${esc(a.customerMessage)}</textarea>` : ''}
       <div class="alb-actions">
         <button class="btn" id="alb-sync">Đồng bộ lại ảnh</button>
+        ${finalFolderId ? '<button class="btn" id="alb-sync-edited">Cập nhật ảnh Final</button>' : ''}
         <button class="btn" id="alb-admin">Quản lý</button>
         <button class="btn" id="alb-open">Mở album</button>
         ${a.customerMessage ? '<button class="btn" id="alb-copy">Copy link</button><button class="btn btn-primary" id="alb-copy-msg">Copy tin nhắn gửi khách</button>' : '<button class="btn btn-primary" id="alb-copy">Copy link cho khách</button>'}
       </div>
+      ${editedUrl ? `
+        <div class="alb-face">
+          <h4>Giao ảnh đã chỉnh (Final)${a.editedCount ? ` · ${a.editedCount} ảnh` : ''}</h4>
+          <div class="alb-link" style="margin-top:8px">${esc(editedUrl)}</div>
+          <label class="f" style="margin-top:10px">Tin nhắn gửi khách báo ảnh Final (sửa được trước khi copy)</label>
+          <textarea class="alb-msg" id="alb-edited-msg" style="min-height:140px">${esc(editedMsg)}</textarea>
+          <div class="alb-actions" style="margin-top:10px">
+            <button class="btn" id="alb-open-edited">Mở ảnh chỉnh</button>
+            <button class="btn" id="alb-copy-edited-link">Copy link ảnh chỉnh</button>
+            <button class="btn btn-primary" id="alb-copy-edited-msg">Copy tin nhắn giao Final</button>
+          </div>
+        </div>
+      ` : (hasFinal ? `<p class="alb-sub" style="margin:8px 0 0">Buổi này đã có thư mục Final — bấm “Cập nhật ảnh Final” để đưa lên album.</p>` : '')}
       ${faceSection(a)}`);
     wireFaces(box, historyId, a);
     box.querySelector('#alb-copy').onclick = async () => { await window.api.copyText(a.url); toast('Đã copy link album'); };
@@ -96,12 +113,26 @@
     if (msgBtn) msgBtn.onclick = async () => { await window.api.copyText(box.querySelector('#alb-msg').value); toast('Đã copy tin nhắn, dán vào Zalo cho khách'); };
     box.querySelector('#alb-open').onclick = () => window.api.openUrl(a.url);
     box.querySelector('#alb-admin').onclick = () => window.api.openUrl(a.adminUrl);
+    if (editedUrl) {
+      box.querySelector('#alb-open-edited').onclick = () => window.api.openUrl(editedUrl);
+      box.querySelector('#alb-copy-edited-link').onclick = async () => { await window.api.copyText(editedUrl); toast('Đã copy link ảnh đã chỉnh'); };
+      box.querySelector('#alb-copy-edited-msg').onclick = async () => { await window.api.copyText(box.querySelector('#alb-edited-msg').value); toast('Đã copy tin nhắn giao Final, dán vào Zalo cho khách'); };
+    }
     box.querySelector('#alb-sync').onclick = async (e) => {
       busy(e.currentTarget, 'Đang đồng bộ…');
       const r = await window.api.albumSync(historyId);
       if (!r.success) { unbusy(e.currentTarget); toast(r.message, 4000); return; }
-      albumView(historyId, r.album, `Đã đồng bộ: ${r.album.photoCount} ảnh`);
+      albumView(historyId, r.album, `Đã đồng bộ: ${r.album.photoCount} ảnh`, finalFolderId);
     };
+    const edBtn = box.querySelector('#alb-sync-edited');
+    if (edBtn) {
+      edBtn.onclick = async (e) => {
+        busy(e.currentTarget, 'Đang cập nhật Final…');
+        const r = await window.api.albumSyncEdited(historyId);
+        if (!r.success) { unbusy(e.currentTarget); toast(r.message, 4500); return; }
+        albumView(historyId, r.album, `Đã cập nhật ${r.total} ảnh Final (${r.matched} ảnh so sánh Trước/Sau) — đã copy tin nhắn giao khách`, finalFolderId);
+      };
+    }
   }
 
   // ── tìm ảnh theo khuôn mặt (#26) ──
@@ -242,7 +273,7 @@
       const r = await window.api.albumCreate(historyId, form);
       if (r.cancelled) { unbusy(e.currentTarget); return; }
       if (!r.success) return createView(historyId, { ...s, title: form.title, shootDate: form.shootDate, faceSearch: form.faceSearch }, r.message);
-      albumView(historyId, r.album, r.album.customerMessage ? 'Đã tạo album và copy tin nhắn gửi khách (có link) — dán vào Zalo' : 'Đã tạo album và copy link — dán gửi khách qua Zalo');
+      albumView(historyId, r.album, r.album.customerMessage ? 'Đã tạo album và copy tin nhắn gửi khách (có link) — dán vào Zalo' : 'Đã tạo album và copy link — dán gửi khách qua Zalo', r.finalFolderId);
       if (form.faceSearch) scanFaces(historyId);
     };
   }
@@ -259,7 +290,7 @@
     }
     const r = await window.api.albumPrepare(historyId);
     if (!r.success) { close(); toast(r.message, 4500); return; }
-    if (r.album) return albumView(historyId, r.album);
+    if (r.album) return albumView(historyId, r.album, null, r.finalFolderId);
     createView(historyId, r.suggest);
   }
 

@@ -414,6 +414,7 @@
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 6.2c0-1 .8-1.7 1.7-1.7h3.4l1.7 1.8h6.5c1 0 1.7.8 1.7 1.7v6.6c0 1-.8 1.7-1.7 1.7H4.2c-1 0-1.7-.8-1.7-1.7V6.2Z"/></svg>
               <span id="flt-folder-name">Chọn thư mục…</span><span id="flt-folder-meta" class="muted"></span>
             </button>
+            <div class="flt-local flt-finder-row"><button id="flt-folder-finder" class="link-btn">Hoặc mở bằng hộp thoại Finder…</button></div>
             <div class="flt-step flt-paste"><b class="step">2</b> Mã ảnh khách gửi <button id="flt-txt" class="link-btn">Chọn file .txt</button></div>
             <textarea id="flt-text" class="field flt-text flt-paste" spellcheck="false" placeholder="Dán nguyên tin nhắn của khách, kiểu nào cũng được:&#10;09191&#10;09220&#10;hoặc: 08863, 08893, 08917&#10;&#10;Muốn chia thư mục con thì thêm tên nhóm có dấu hai chấm:&#10;Album:&#10;09191, 09220&#10;Ảnh in:&#10;09261"></textarea>
             <div id="flt-parsed" class="note flt-paste"></div>
@@ -441,7 +442,8 @@
             <p class="note" id="flt-note">Ảnh được chép vào thư mục “Lọc” bên trong thư mục ảnh, kèm file log. Ảnh gốc giữ nguyên. Lọc lần nữa thì ra “Lọc 2”.</p>
           </div>
           <div class="card flt-result">
-            <div class="flt-sum" id="flt-sum"></div>
+            <div class="flt-head"><div class="flt-sum" id="flt-sum"></div>
+              <span class="zoom flt-zoom hidden" id="flt-result-zoom" title="Cỡ ảnh (⌘+ / ⌘−, hoặc chụm 2 ngón trên trackpad)"><span>−</span><input type="range" id="flt-zoom" min="100" max="560" value="150" aria-label="Cỡ ảnh"><span>+</span></span></div>
             <div id="flt-list" class="flt-list"></div>
             <div id="flt-done" class="flt-done hidden">
               <span class="msg" id="flt-done-msg"></span>

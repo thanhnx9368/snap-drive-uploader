@@ -435,7 +435,8 @@ code { font-family: var(--mono); font-size: 12px; background: var(--press); padd
 .h-main { flex: 1; min-width: 0; }
 .h-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .h-meta { font-size: 12.5px; color: var(--text-2); }
-.h-actions { display: flex; gap: 12px; flex-shrink: 0; }
+.h-actions { display: flex; gap: 10px 12px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+.h-meta .ok { color: var(--green); }
 .h-tag { font-size: 11.5px; font-weight: 500; padding: 1px 7px; border-radius: 6px; background: var(--press); color: var(--text-2); margin-right: 8px; }
 
 /* ─── Thư mục trên Drive ──────────────────── */
@@ -609,6 +610,18 @@ code { font-family: var(--mono); font-size: 12px; background: var(--press); padd
 .flt-done .msg { flex: 1 1 100%; font-weight: 600; color: var(--green); }
 .flt-mode { width: 100%; }
 .flt-src { margin-left: auto; }
+.rep-loading { display: flex; align-items: center; gap: 10px; padding: 18px 0; color: var(--text-2); }
+.rep-rows { display: flex; flex-direction: column; gap: 8px; }
+.rep-row { display: flex; gap: 12px; align-items: baseline; padding: 10px 12px; border-radius: var(--r-s); background: var(--sunken); }
+.rep-row > b { min-width: 42px; font-size: 20px; font-variant-numeric: tabular-nums; }
+.rep-row > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rep-row small { color: var(--text-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rep-row.warn { background: var(--amber-soft); }
+.rep-row.warn > b { color: var(--amber); }
+.rep-opts { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.rep-note { font-size: 13px; color: var(--text-2); margin: 12px 0 0; }
+.flt-finder-row { display: flex; justify-content: flex-end; margin-top: -4px; }
+.flt-finder-row .link-btn { font-size: 12px; color: var(--text-2); }
 .flt-src .seg { height: 24px; padding: 0 9px; font-size: 12px; }
 .seg:disabled { opacity: 0.4; cursor: default; }
 .flt-drive { display: flex; flex-direction: column; gap: 8px; }
@@ -626,9 +639,13 @@ code { font-family: var(--mono); font-size: 12px; background: var(--press); padd
 .flt-count b { font-size: 22px; color: var(--text); font-weight: 650; margin-right: 4px; font-variant-numeric: tabular-nums; }
 .flt-pick-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .flt-pick-actions .danger { margin-left: auto; }
-.flt-list.flt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); grid-auto-rows: max-content; gap: 8px; padding: 10px; align-content: start; }
+.flt-head { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.flt-head .flt-sum { flex: 1; border-bottom: 0; }
+.flt-zoom { padding-right: 16px; flex-shrink: 0; }
+.flt-zoom input { width: 130px; }
+.flt-list.flt-grid { --ftile: 150px; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--ftile), 1fr)); grid-auto-rows: max-content; gap: 8px; padding: 10px; align-content: start; }
 .flt-tile { position: relative; border-radius: 10px; padding: 4px 4px 0; background: var(--sunken); cursor: pointer; border: 2px solid transparent; overflow: hidden; user-select: none; }
-.flt-tile img { width: 100%; height: 150px; object-fit: contain; display: block; pointer-events: none; }
+.flt-tile img { width: 100%; height: calc(var(--ftile, 150px) * 1.25); object-fit: contain; display: block; pointer-events: none; }
 .flt-tile .nm { display: block; height: 20px; line-height: 20px; text-align: center; font-size: 11px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
 .flt-tile .ck { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.95); background: rgba(0, 0, 0, 0.22); display: grid; place-items: center; color: transparent; font-size: 12px; font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
 .flt-tile:hover { border-color: var(--line-2); }

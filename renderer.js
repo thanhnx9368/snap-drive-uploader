@@ -263,7 +263,9 @@ const pageEnter = {};
 function go(page) {
   if (!PAGES[page]) return;
   currentPage = page;
-  const p = PAGES[page];
+  let p = PAGES[page];
+  if (page === 'browse' && br.purpose === 'filter') p = { title: 'Chọn thư mục ảnh để lọc', sub: 'Bấm đúp để mở thư mục, rồi bấm “Lọc thư mục này”.', nav: 'filter' };
+  if (page === 'browse' && br.purpose === 'replace') p = { title: 'Chọn thư mục bản xuất mới', sub: 'Mở thư mục ảnh vừa xuất lại từ Lightroom, rồi bấm “Dùng bản này để thay”.', nav: 'history' };
   $('#page-title').textContent = p.title;
   $('#page-sub').textContent = p.sub;
   $$('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.page === (p.nav || page)));
@@ -397,7 +399,7 @@ setInterval(() => { if (!document.hidden) refreshFolderInfo(); }, 4000);
 dropHero.addEventListener('click', chooseFolder);
 dropHero.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chooseFolder(); } });
 $('#btn-choose-folder').addEventListener('click', (e) => { e.stopPropagation(); chooseFolder(); });
-$('#btn-go-browse').addEventListener('click', (e) => { e.stopPropagation(); go('browse'); });
+$('#btn-go-browse').addEventListener('click', (e) => { e.stopPropagation(); openBrowse('upload'); });
 
 // Thư mục gần đây
 async function renderRecent() {
@@ -1188,18 +1190,24 @@ function renderHistory(history) {
     const live = !h.endedAt;
     const dot = live ? 'live' : h.completedAt ? 'ok' : (h.onDrive || 0) < (h.total || 0) ? 'part' : '';
     const state = live ? 'đang chạy' : h.completedAt ? 'hoàn tất' : 'đã dừng';
+    const finalInfo = h.finalFolderId
+      ? ` · <span class="ok">Final: ${h.final ? `${h.final.onDrive || 0}/${h.final.total || 0} ảnh` : 'đã tạo'}</span>`
+      : '';
     return `
       <div class="h-item" data-id="${escapeHtml(h.id)}">
         <span class="h-dot ${dot}"></span>
         <div class="h-main">
           <div class="h-name" title="${escapeHtml(h.folderPath)}"><span class="h-tag">${h.target === 'photos' ? 'Google Photos' : 'Drive'}</span>${escapeHtml(h.driveName || h.folderName)}</div>
-          <div class="h-meta">${formatDate(h.startedAt)} · ${h.onDrive || 0}/${h.total || 0} ảnh · ${state}${h.publicLink ? ' · đã chia sẻ' : ''}</div>
+          <div class="h-meta">${formatDate(h.startedAt)} · ${h.onDrive || 0}/${h.total || 0} ảnh · ${state}${h.publicLink ? ' · đã chia sẻ' : ''}${finalInfo}</div>
         </div>
         <div class="h-actions">
           ${h.target === 'photos' ? '' : '<button class="link-btn" data-act="copy">Copy link khách</button>'}
           ${h.target === 'photos' || live ? '' : `<button class="link-btn" data-act="album">${h.album ? 'Album' : 'Tạo album'}</button>`}
+          <button class="link-btn" data-act="filter" title="Điền sẵn thông tin buổi này sang Lọc ảnh khách chọn">Lọc ảnh</button>
+          ${h.target === 'photos' || live ? '' : `<button class="link-btn" data-act="final" title="Tải ảnh đã chỉnh (Final) vào thư mục Final trên Drive; có thể tải lại khi khách chưa ưng">${h.finalFolderId ? 'Tải lại Final…' : 'Upload Final…'}</button>`}
           <button class="link-btn" data-act="open">${h.target === 'photos' ? 'Mở Photos' : 'Mở Drive'}</button>
           ${live ? '' : '<button class="link-btn" data-act="reuse" title="Chạy lại với đúng folder và thư mục Drive này">Tải tiếp</button>'}
+          ${h.target === 'photos' || live ? '' : '<button class="link-btn" data-act="replace" title="Khách không ưng màu? Sửa trong Lightroom, xuất ra thư mục mới rồi thay — giữ nguyên link cũ">Thay ảnh…</button>'}
           ${live ? '' : '<button class="link-btn danger" data-act="remove" title="Xoá khỏi lịch sử">Xoá</button>'}
         </div>
       </div>`;
@@ -1215,9 +1223,177 @@ $('#history-list').addEventListener('click', async (e) => {
   if (act === 'open') window.api.openUrl(h.link);
   if (act === 'copy') copyPublicLink(h.id, btn);
   if (act === 'album') window.openAlbumDialog(h.id);
+  if (act === 'filter') filterFromSession(h);
+  if (act === 'final') {
+    if (isRunning) { toast('Đang tải lên buổi khác, đợi xong rồi tải Final nhé'); return; }
+    if (!setupOk) { toast('Cần kết nối Google Drive trước'); return; }
+    br.finalId = h.id;
+    openBrowse('final', h.finalFolderPath || (h.folderPath || '').replace(/\/[^/]+\/?$/, '') || '');
+  }
   if (act === 'remove') renderHistory(await window.api.removeHistory(h.id));
   if (act === 'reuse') resumeSession(h);
+  if (act === 'replace') {
+    if (isRunning) { toast('Đang tải lên buổi khác, đợi xong rồi thay ảnh nhé'); return; }
+    if (!setupOk) { toast('Cần kết nối Google Drive trước'); return; }
+    br.replaceId = h.id;
+    openBrowse('replace', (h.folderPath || '').replace(/\/[^/]+\/?$/, '') || '');
+  }
 });
+
+// ─── Thay ảnh buổi cũ bằng bản xuất mới ───
+// Giữ nguyên thư mục Drive và link khách; ảnh trùng tên được thay ngay trong file cũ (album giữ tim của khách).
+let repBack = null;
+function closeReplace() { if (repBack) { repBack.remove(); repBack = null; } }
+async function openReplaceDialog(historyId, folder) {
+  const h = settings.history.find((x) => x.id === historyId);
+  if (!h) return;
+  closeReplace();
+  repBack = Object.assign(document.createElement('div'), { className: 'alb-back' });
+  repBack.addEventListener('mousedown', (e) => { if (e.target === repBack) closeReplace(); });
+  document.body.appendChild(repBack);
+  const show = (html) => { repBack.innerHTML = `<div class="alb-box rep-box">${html}</div>`; return repBack.firstElementChild; };
+  const title = `<h3>Thay ảnh cho “${escapeHtml(h.linkName || h.driveName || h.folderName)}”</h3>
+    <p class="alb-sub">Bản mới: <b>${escapeHtml(basename(folder))}</b>. Thư mục Drive và link gửi khách giữ nguyên.</p>`;
+  show(`${title}<div class="rep-loading"><span class="spinner"></span> Đang so với ảnh trên Drive…</div>`);
+  const r = await window.api.replacePreview(historyId, folder);
+  if (!repBack) return;
+  if (!r.success) {
+    const b = show(`${title}<div class="alb-err">${escapeHtml(r.message)}</div><div class="alb-actions"><button class="btn" data-x="close">Đóng</button><button class="btn" data-x="pick">Chọn thư mục khác…</button></div>`);
+    b.querySelector('[data-x=close]').onclick = closeReplace;
+    b.querySelector('[data-x=pick]').onclick = () => { closeReplace(); br.replaceId = historyId; openBrowse('replace', folder.replace(/\/[^/]+\/?$/, '')); };
+    return;
+  }
+  const names = (arr) => escapeHtml(arr.slice(0, 6).join(', ') + (arr.length > 6 ? `, … (+${arr.length - 6})` : ''));
+  const warnNone = !r.replace.length
+    ? '<div class="alb-err">Không có ảnh nào trùng tên với ảnh trên Drive. Có thể Lightroom đã đổi tên file khi xuất (VD thêm “-2”, “-Edit”). Nếu thay bây giờ, khách sẽ thấy cả ảnh cũ lẫn ảnh mới và mất tim đã thả.</div>' : '';
+  const albumNote = h.album ? `<p class="rep-note">Album “${escapeHtml(h.album.title || '')}” sẽ tự cập nhật khi tải xong. Tim khách đã thả trên những ảnh được thay vẫn giữ nguyên.</p>` : '';
+  const b = show(`${title}
+    <div class="rep-rows">
+      <div class="rep-row"><b>${r.replace.length}</b><span>ảnh sẽ được thay bằng bản mới${r.replace.length ? `<small>${names(r.replace)}</small>` : ''}</span></div>
+      <div class="rep-row"><b>${r.added.length}</b><span>ảnh mới sẽ được thêm${r.added.length ? `<small>${names(r.added)}</small>` : ''}</span></div>
+      <div class="rep-row${r.orphans.length ? ' warn' : ''}"><b>${r.orphans.length}</b><span>ảnh trên Drive không có trong bản mới${r.orphans.length ? `<small>${names(r.orphans.map((f) => f.name))}</small>` : ''}</span></div>
+    </div>
+    ${r.orphans.length ? `<div class="rep-opts">
+      <label class="alb-check"><input type="radio" name="rep-old" value="move" checked> Chuyển vào thư mục con “_Bản cũ” (khách không thấy nữa, vẫn lấy lại được)</label>
+      <label class="alb-check"><input type="radio" name="rep-old" value="keep"> Giữ nguyên trên Drive</label>
+    </div>` : ''}
+    ${warnNone}${albumNote}
+    <div class="alb-actions"><button class="btn" data-x="close">Huỷ</button><button class="btn btn-primary" data-x="go">Bắt đầu thay ${r.localCount} ảnh</button></div>`);
+  b.querySelector('[data-x=close]').onclick = closeReplace;
+  b.querySelector('[data-x=go]').onclick = async (e) => {
+    const btn = e.currentTarget;
+    if (isRunning) { toast('Đang tải lên buổi khác'); return; }
+    btn.disabled = true;
+    btn.textContent = 'Đang chuẩn bị…';
+    const moveOld = !!b.querySelector('input[name=rep-old][value=move]:checked');
+    const p = await window.api.replacePrepare(historyId, folder, { moveOld });
+    if (!p.success) { btn.disabled = false; btn.textContent = 'Thử lại'; toast(p.message, 5000); return; }
+    closeReplace();
+    if ((h.target || 'drive') !== target) setTarget('drive');
+    if (!(await setFolder(folder, { quiet: true }))) { toast('Không mở được thư mục ảnh mới'); return; }
+    const ok = await startWith({
+      target: 'drive', concurrency: speedSettings().concurrency,
+      folderPath: folder, folderId: h.driveFolderId, driveName: h.driveName || h.folderName,
+      linkParentId: h.linkParentId || null, linkName: h.linkName || null,
+      expectedTotal: 0, startFromName: '',
+      ...readOptions(), overwrite: true, // chỉ lần này: đè ảnh trùng tên (không đổi tuỳ chọn đã lưu)
+    });
+    if (ok) toast(p.moved ? `Đang thay ảnh · đã chuyển ${p.moved} ảnh cũ vào “_Bản cũ”` : 'Đang thay ảnh bằng bản mới');
+  };
+}
+
+// ─── Upload / tải lại ảnh Final vào thư mục con "Final" ──
+async function openFinalDialog(historyId, folder) {
+  const h = settings.history.find((x) => x.id === historyId);
+  if (!h) return;
+  closeReplace();
+  repBack = Object.assign(document.createElement('div'), { className: 'alb-back' });
+  repBack.addEventListener('mousedown', (e) => { if (e.target === repBack) closeReplace(); });
+  document.body.appendChild(repBack);
+  const show = (html) => { repBack.innerHTML = `<div class="alb-box rep-box">${html}</div>`; return repBack.firstElementChild; };
+  const name = h.linkName || h.driveName || h.folderName;
+  const title = `<h3>Upload ảnh Final cho “${escapeHtml(name)}”</h3>
+    <p class="alb-sub">Thư mục trên máy: <b>${escapeHtml(basename(folder))}</b> → lưu vào thư mục con <b>Final</b> trong thư mục Drive của buổi này.</p>`;
+  show(`${title}<div class="rep-loading"><span class="spinner"></span> Đang kiểm tra thư mục Final trên Drive…</div>`);
+  const r = await window.api.finalPreview(historyId, folder);
+  if (!repBack) return;
+  if (!r.success) {
+    const b = show(`${title}<div class="alb-err">${escapeHtml(r.message)}</div><div class="alb-actions"><button class="btn" data-x="close">Đóng</button><button class="btn" data-x="pick">Chọn thư mục khác…</button></div>`);
+    b.querySelector('[data-x=close]').onclick = closeReplace;
+    b.querySelector('[data-x=pick]').onclick = () => { closeReplace(); br.finalId = historyId; openBrowse('final', folder.replace(/\/[^/]+\/?$/, '')); };
+    return;
+  }
+  const names = (arr) => escapeHtml(arr.slice(0, 6).join(', ') + (arr.length > 6 ? `, … (+${arr.length - 6})` : ''));
+  const albumNote = h.album ? `<p class="rep-note">Album “${escapeHtml(h.album.title || '')}” trên Snappy Album sẽ tự cập nhật ảnh Final ngay khi tải xong.</p>` : '';
+  const summaryHtml = r.exists
+    ? `<div class="rep-rows">
+        <div class="rep-row"><b>${r.replace.length}</b><span>ảnh trùng tên sẽ được cập nhật bản mới${r.replace.length ? `<small>${names(r.replace)}</small>` : ''}</span></div>
+        <div class="rep-row"><b>${r.added.length}</b><span>ảnh mới sẽ được thêm vào Final${r.added.length ? `<small>${names(r.added)}</small>` : ''}</span></div>
+        <div class="rep-row${r.orphans.length ? ' warn' : ''}"><b>${r.orphans.length}</b><span>ảnh Final cũ không có trong bản mới${r.orphans.length ? `<small>${names(r.orphans.map((f) => f.name))}</small>` : ''}</span></div>
+      </div>
+      ${r.orphans.length ? `<div class="rep-opts">
+        <label class="alb-check"><input type="radio" name="fin-old" value="move" checked> Chuyển vào thư mục con “_Bản cũ” (khách không thấy bản cũ nữa)</label>
+        <label class="alb-check"><input type="radio" name="fin-old" value="keep"> Giữ nguyên trong Final</label>
+      </div>` : ''}`
+    : `<div class="rep-rows"><div class="rep-row"><b>${r.localCount}</b><span>ảnh sẽ được tải lên thư mục con “Final” mới tạo<small>${names(r.added)}</small></span></div></div>`;
+  const b = show(`${title}
+    ${summaryHtml}
+    ${albumNote}
+    <div class="alb-actions"><button class="btn" data-x="close">Huỷ</button><button class="btn btn-primary" data-x="go">${r.exists ? `Tải lại ${r.localCount} ảnh Final` : `Tải lên ${r.localCount} ảnh Final`}</button></div>`);
+  b.querySelector('[data-x=close]').onclick = closeReplace;
+  b.querySelector('[data-x=go]').onclick = async (e) => {
+    const btn = e.currentTarget;
+    if (isRunning) { toast('Đang tải lên buổi khác'); return; }
+    btn.disabled = true;
+    btn.textContent = 'Đang chuẩn bị…';
+    const moveOld = !!b.querySelector('input[name=fin-old][value=move]:checked');
+    const p = await window.api.finalPrepare(historyId, folder, { moveOld });
+    if (!p.success) { btn.disabled = false; btn.textContent = 'Thử lại'; toast(p.message, 5000); return; }
+    closeReplace();
+    if ((h.target || 'drive') !== target) setTarget('drive');
+    if (!(await setFolder(folder, { quiet: true }))) { toast('Không mở được thư mục ảnh Final'); return; }
+    const ok = await startWith({
+      target: 'drive',
+      concurrency: speedSettings().concurrency,
+      folderPath: folder,
+      folderId: p.finalFolderId,
+      driveName: `${h.driveName || h.folderName} › Final`,
+      finalForHistoryId: h.id,
+      expectedTotal: 0,
+      startFromName: '',
+      ...readOptions(),
+      overwrite: true, // cho phép tải lại đè lên bản Final cũ khi khách chưa ưng
+    });
+    if (ok) toast(p.moved ? `Đang tải Final · đã chuyển ${p.moved} ảnh cũ vào “_Bản cũ”` : 'Đang tải ảnh Final lên Drive');
+  };
+}
+
+// Điền sẵn thông tin buổi đã tải lên sang màn Lọc ảnh khách chọn để chỉ cần dán mã
+async function filterFromSession(h) {
+  if (flt.running) { toast('Đang tải ảnh lọc, đợi xong đã nhé'); return; }
+  const hasLocal = h.folderPath && (await window.api.validateFolder(h.folderPath));
+  $('#flt-text').value = '';
+  flt.result = null;
+  if (hasLocal) {
+    fltSetSource('local');
+    await fltSetFolder(h.folderPath);
+    if (flt.mode !== 'paste') fltSetMode('paste');
+  } else if (h.target !== 'photos' && (h.driveFolderId || h.link)) {
+    const link = h.link || driveUrl(h.driveFolderId);
+    fltSetSource('drive');
+    flt.link = link;
+    flt.driveName = '';
+    $('#flt-link').value = link;
+    saveSettings({ filterLink: link });
+    if (flt.mode !== 'paste') fltSetMode('paste');
+    fltPreview();
+  } else {
+    toast('Không tìm thấy thư mục ảnh trên máy (ổ cứng chưa cắm?)');
+    return;
+  }
+  go('filter');
+  $('#flt-text').focus();
+}
 
 // Chạy tiếp một buổi cũ với đúng thư mục ảnh và nơi lưu đó
 async function resumeSession(h) {
@@ -1264,7 +1440,16 @@ const ICON_FILE = '<svg viewBox="0 0 20 20"><path d="M5.5 2.8h6l3.5 3.5v10.4a.5.
 const BROWSER_IMG = /\.(jpe?g|png|gif|webp|avif|heic|heif|tiff?)$/i;
 const MAX_BROWSE_TILES = 400;
 
-const br = { path: '', back: [], fwd: [], data: null, places: null };
+const br = { path: '', back: [], fwd: [], data: null, places: null, purpose: 'upload' };
+/** Mở trang duyệt thư mục. purpose 'filter': chọn xong thì quay về Lọc ảnh khách chọn */
+async function openBrowse(purpose = 'upload', startDir = '') {
+  br.purpose = ['filter', 'replace', 'final'].includes(purpose) ? purpose : 'upload';
+  const label = { filter: 'Lọc thư mục này', replace: 'Dùng bản này để thay', final: 'Dùng thư mục này làm Final', upload: 'Tải lên thư mục này' }[br.purpose];
+  $('#br-use').firstChild.textContent = `${label} `;
+  go('browse');
+  if (startDir && startDir !== br.path) await browseTo(startDir);
+  else if (br.data) renderBrowse();
+}
 
 async function browseTo(dir, { push = true } = {}) {
   if (!dir) return;
@@ -1358,7 +1543,8 @@ function renderBrowse() {
 
   // Thanh dưới: thư mục đang mở
   $('#br-dock-name').textContent = basename(d.path) || 'Máy tính';
-  $('#br-dock-meta').textContent = d.imageCount ? `${d.imageCount} ảnh · ${formatSize(d.totalSize)}` : 'Chưa có ảnh — vẫn có thể chọn để chờ Lightroom export';
+  $('#br-dock-meta').textContent = d.imageCount ? `${d.imageCount} ảnh · ${formatSize(d.totalSize)}`
+    : br.purpose === 'filter' ? 'Chưa có ảnh ở đây — có thể bật “Tìm cả trong thư mục con” sau khi chọn' : 'Chưa có ảnh — vẫn có thể chọn để chờ Lightroom export';
   const firstImg = d.images.find((f) => BROWSER_IMG.test(f.name)) || d.images[0];
   const mkImg = (f, size) => {
     const img = Object.assign(document.createElement('img'), { alt: '', src: fileUrl(d.path, f, size) });
@@ -1368,7 +1554,7 @@ function renderBrowse() {
   $('#br-dock-thumb').innerHTML = ICON_FOLDER;
   if (firstImg) { const img = mkImg(firstImg, 256); img.addEventListener('load', () => $('#br-dock-thumb').replaceChildren(img)); }
   $('#br-stack').replaceChildren(...d.images.filter((f) => f !== firstImg).slice(0, 4).map((f) => mkImg(f, 128)));
-  $('#br-use').disabled = isRunning || d.path === '/';
+  $('#br-use').disabled = (br.purpose === 'upload' && isRunning) || d.path === '/';
 }
 
 $('#br-grid').addEventListener('dblclick', (e) => {
@@ -1389,6 +1575,9 @@ $('#br-zoom').addEventListener('input', (e) => {
   saveSettings({ browseZoom: Number(e.target.value) });
 });
 $('#br-use').addEventListener('click', async () => {
+  if (br.purpose === 'filter') { if (await fltSetFolder(br.path)) go('filter'); return; }
+  if (br.purpose === 'replace') { go('history'); openReplaceDialog(br.replaceId, br.path); return; }
+  if (br.purpose === 'final') { go('history'); openFinalDialog(br.finalId, br.path); return; }
   if (isRunning) { go('upload'); return; }
   if (await setFolder(br.path)) go('upload');
 });
@@ -1792,7 +1981,8 @@ async function fltDrop(p) {
   if (fltIsDrive()) fltSetSource('local');
   fltSetFolder(p);
 }
-$('#flt-folder').addEventListener('click', async () => { const p = await window.api.selectFolder(); if (p) fltSetFolder(p); });
+$('#flt-folder').addEventListener('click', () => openBrowse('filter', flt.folder ? flt.folder.replace(/\/[^/]+\/?$/, '') || '/' : ''));
+$('#flt-folder-finder').addEventListener('click', async (e) => { e.stopPropagation(); const p = await window.api.selectFolder(); if (p) fltSetFolder(p); });
 $('#flt-txt').addEventListener('click', async () => {
   const r = await window.api.pickTextFile();
   if (!r) return;
@@ -1838,6 +2028,7 @@ function fltRender(r, done) {
   const named = groups.filter((g) => g.name);
   $('#flt-parsed').textContent = !r ? '' : !r.total ? 'Chưa thấy mã ảnh nào (mã là dãy 3–6 chữ số).'
     : `Đọc được ${r.total} mã${named.length ? ` · ${named.length} nhóm: ${named.map((g) => `${g.name} (${g.codes.length})`).join(', ')}` : ''}${r.dupes.length ? ` · bỏ ${r.dupes.length} mã ghi trùng` : ''}`;
+  $('#flt-result-zoom').classList.add('hidden');
   const drive = fltIsDrive();
   $('#flt-folder-meta').textContent = flt.folder && r && !r.noFolder ? `${r.scanned} ảnh` : '';
   if (!flt.running) {
@@ -1933,6 +2124,7 @@ $('#flt-upload').addEventListener('click', async () => {
 });
 
 pageEnter.filter = () => {
+  if (settings.filterZoom && !flt.zoomLoaded) { flt.zoomLoaded = true; fltApplyZoom(settings.filterZoom, { save: false }); }
   if (!flt.dest) { flt.dest = settings.filterDest || settings.dlDest || ''; fltRenderDest(); }
   if (!flt.link && settings.filterLink) { flt.link = settings.filterLink; $('#flt-link').value = flt.link; }
   if ((settings.filterSource || 'local') !== flt.src) fltSetSource(settings.filterSource, false);
@@ -1974,8 +2166,50 @@ async function fltLoadPhotos() {
   fltRenderPick(null);
 }
 
+// ─── Phóng to / thu nhỏ lưới ảnh (thanh trượt, ⌘+ / ⌘−, chụm 2 ngón trên trackpad) ───
+const FLT_ZOOM_MIN = 100;
+const FLT_ZOOM_MAX = 560;
+flt.zoom = 150;
+// Cỡ ảnh nhỏ cần lấy, theo cỡ ô (màn Retina cần gấp đôi)
+const fltThumbSize = () => { const px = flt.zoom * (window.devicePixelRatio || 1); return px <= 260 ? 256 : px <= 520 ? 512 : 1024; };
+const fltTileSrc = (f) => `snappy://thumb/?p=${encodeURIComponent(f.abs)}&s=${fltThumbSize()}`;
+function fltApplyZoom(z, { save = true } = {}) {
+  const prevSize = fltThumbSize();
+  flt.zoom = Math.round(Math.min(FLT_ZOOM_MAX, Math.max(FLT_ZOOM_MIN, Number(z) || 150)));
+  $('#flt-list').style.setProperty('--ftile', `${flt.zoom}px`);
+  const sl = $('#flt-zoom');
+  if (sl && Number(sl.value) !== flt.zoom) sl.value = String(flt.zoom);
+  // Ô to hơn → đổi sang ảnh nét hơn (chỉ khi vượt ngưỡng, không tải lại liên tục)
+  if (fltThumbSize() !== prevSize && flt.photos) {
+    document.querySelectorAll('#flt-list .flt-tile img').forEach((img) => { const f = flt.photos[img.parentElement.dataset.i]; if (f) img.src = fltTileSrc(f); });
+  }
+  if (save) { clearTimeout(flt.zoomTimer); flt.zoomTimer = setTimeout(() => saveSettings({ filterZoom: flt.zoom }), 400); }
+}
+// Giữ nguyên ảnh đang nhìn khi phóng to / thu nhỏ
+function fltZoomBy(factor, anchorEl) {
+  const box = $('#flt-list');
+  const tile = anchorEl || [...box.querySelectorAll('.flt-tile')].find((t) => t.offsetTop + t.offsetHeight > box.scrollTop);
+  const before = tile ? tile.getBoundingClientRect().top : 0;
+  fltApplyZoom(flt.zoom * factor);
+  if (tile) box.scrollTop += tile.getBoundingClientRect().top - before;
+}
+const fltPickVisible = () => currentPage === 'filter' && flt.mode === 'pick' && flt.photos && flt.photos.length;
+$('#flt-result-zoom').addEventListener('input', (e) => { if (e.target.id === 'flt-zoom') fltApplyZoom(e.target.value); });
+$('#flt-list').addEventListener('wheel', (e) => {
+  if (!e.ctrlKey || !fltPickVisible()) return; // trackpad chụm 2 ngón (hoặc giữ ⌘/Ctrl + lăn chuột)
+  e.preventDefault();
+  fltZoomBy(Math.exp(-e.deltaY * 0.01), e.target.closest('.flt-tile'));
+}, { passive: false });
+document.addEventListener('keydown', (e) => {
+  if (!fltPickVisible() || !(e.metaKey || e.ctrlKey) || !$('#viewer').classList.contains('hidden')) return;
+  if (e.key === '=' || e.key === '+') { e.preventDefault(); fltZoomBy(1.25); }
+  else if (e.key === '-') { e.preventDefault(); fltZoomBy(0.8); }
+  else if (e.key === '0') { e.preventDefault(); fltApplyZoom(150); }
+});
+
 function fltRenderPick(done) {
   const photos = flt.photos || [];
+  $('#flt-result-zoom').classList.toggle('hidden', !(flt.folder && photos.length));
   const box = $('#flt-list');
   box.classList.add('flt-grid');
   box.classList.toggle('only-on', flt.onlyPicked);
@@ -1986,13 +2220,14 @@ function fltRenderPick(done) {
     box.innerHTML = `<div class="empty"><b>${flt.folder ? 'Thư mục không có ảnh ' + (flt.kind === 'raw' ? 'RAW' : flt.kind === 'jpg' ? 'JPG' : '') : 'Chọn thư mục ảnh'}</b>Ảnh sẽ hiện ở đây để bạn bấm chọn.</div>`;
   } else if (flt.gridFor !== key) {
     flt.gridFor = key;
-    box.innerHTML = photos.map((f, i) => `<div class="flt-tile" data-i="${i}" title="${escapeHtml(f.rel)}"><img loading="lazy" decoding="async" src="${escapeHtml(`snappy://thumb/?p=${encodeURIComponent(f.abs)}&s=256`)}" alt=""><span class="ck">✓</span><span class="nm">${escapeHtml(f.name.replace(/\.[^.]+$/, ''))}</span></div>`).join('');
+    box.style.setProperty('--ftile', `${flt.zoom}px`);
+    box.innerHTML = photos.map((f, i) => `<div class="flt-tile" data-i="${i}" title="${escapeHtml(f.rel)}"><img loading="lazy" decoding="async" src="${escapeHtml(fltTileSrc(f))}" alt=""><span class="ck">✓</span><span class="nm">${escapeHtml(f.name.replace(/\.[^.]+$/, ''))}</span></div>`).join('');
   }
   $$('#flt-list .flt-tile').forEach((t) => t.classList.toggle('on', flt.picked.has(photos[t.dataset.i].abs)));
   const n = flt.picked.size;
   $('#flt-picked').textContent = String(n);
   $('#flt-only').textContent = flt.onlyPicked ? 'Xem tất cả ảnh' : 'Chỉ xem ảnh đã chọn';
-  $('#flt-sum').innerHTML = flt.folder && photos.length ? `<b>Đã chọn ${n}/${photos.length} ảnh</b><span class="muted">${flt.onlyPicked ? 'Đang xem ảnh đã chọn' : 'Bấm để chọn, bấm đúp để xem to'}</span>` : '<span class="muted">Chọn thư mục ảnh ở bên trái.</span>';
+  $('#flt-sum').innerHTML = flt.folder && photos.length ? `<b>Đã chọn ${n}/${photos.length} ảnh</b><span class="muted">${flt.onlyPicked ? 'Đang xem ảnh đã chọn' : 'Bấm để chọn · chụm 2 ngón hoặc ⌘+ để phóng to'}</span>` : '<span class="muted">Chọn thư mục ảnh ở bên trái.</span>';
   $('#flt-run').disabled = !n || !!done;
   $('#flt-run').textContent = n && !done ? `Chép ${n} ảnh đã chọn` : 'Chép ảnh đã chọn';
   $('#flt-folder-meta').textContent = flt.folder && flt.photos ? `${photos.length} ảnh` : '';

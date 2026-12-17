@@ -189,6 +189,12 @@ class DriveApi {
     return f.webViewLink;
   }
 
+  /** Chuyển file sang thư mục khác (giữ nguyên ID, link) */
+  async move(id, fromId, toId) {
+    if (!ID_RE.test(fromId || '') || !ID_RE.test(toId || '')) throw new Error('Thiếu ID Google Drive');
+    return this._json('PATCH', this._url(id, '', { addParents: toId, removeParents: fromId, fields: 'id,parents' }), { body: {}, id });
+  }
+
   async mkdir(parentId, name) {
     if (!ID_RE.test(parentId || '')) throw new Error('Thiếu ID Google Drive');
     return this._json('POST', this._url(null, '', { fields: 'id,name' }), { body: { name, mimeType: FOLDER_MIME, parents: [parentId] }, safe: false });
